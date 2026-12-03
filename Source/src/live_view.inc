@@ -44,7 +44,24 @@ static void live_snapshot(void)
     char key[64]; map_key(key, sizeof key);
     fputs("{\"map\":", f); live_string(f, key);
     fputs(",\"round\":", f); live_string(f, g_levelKey);
-    fputs(",\"flags\":[", f);
+    fprintf(f,",\"session\":\"%d-%lu-%llu\",\"tick\":%llu,\"radio\":[",H->gamePort,GetCurrentProcessId(),roundStarted,t);
+    for(int team=1;team<=2;team++){
+        if(team==2)fputc(',',f);
+        fprintf(f,"{\"at\":%llu,\"text\":",teamRadio[team].at);
+        live_string(f,teamRadio[team].text);fputc('}',f);
+    }
+    fputs("],\"banterRoster\":[",f);
+    if(teamChatEnabled && botBanter){
+        int names=0;
+        for(int i=0;i<H->botCount;i++){
+            void *pl=H->bots[i];if(!pl || !player_present(pl))continue;
+            int team=FIELD(pl,OFF_PLAYER_TEAM,int);
+            if(team!=1 && team!=2)continue;
+            fprintf(f,"%s[%d,",names++?",":"",team);
+            live_string(f,(char*)pl+OFF_PLAYER_NAME);fputc(']',f);
+        }
+    }
+    fputs("],\"flags\":[", f);
     int count = 0;
     for (int k = 0; k < g_cpCount; k++) {
         if (!g_fi[k].ok || !live_valid_point(g_fi[k].pos)) continue;
@@ -73,6 +90,12 @@ static void live_snapshot(void)
         fputs(",\"state\":", f); live_string(f, b->why);
         fputs(",\"vehicle\":", f); live_string(f, vehicle ? vehicle_name(vehicle) : NULL);
         fprintf(f, ",\"seat\":%d,\"flag\":%d,\"p\":", seat, b->targetFlag); live_point(f, p);
+        if(vehicle && seat==0 && g_drv[i].veh==vehicle){
+            const Drive *driver=g_drv+i;
+            fprintf(f,",\"ground\":%s,\"speed\":%.2f,\"throttle\":%.2f,\"queue\":%s,\"gap\":%.1f",
+                !name_is_air(vehicle_name(vehicle)) && !is_boat_name(vehicle_name(vehicle))?"true":"false",
+                isfinite(driver->speed)?driver->speed:0,isfinite(b->fwd)?b->fwd:0,driver->queueing?"true":"false",driver->queueGap);
+        }
         fputs(",\"path\":[", f);
         int points = 0;
         if ((!vehicle || seat == 0) && b->wp >= 0 && b->npts <= BRAIN_PATH_MAX) {

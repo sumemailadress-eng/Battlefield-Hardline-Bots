@@ -289,7 +289,7 @@ static int drop_descent(int i, Bot *b, void *soldier, const float *pos, ULONGLON
     return 1;
 }
 static int gun_seat_side(void *v, int prev);   // gunner_heli.inc
-typedef struct HeliCtl { int pivot, detourFlag, detourSide; float detour[3]; ULONGLONG courseAt, detourUntil; int roofOrder; ULONGLONG roofCheckAt; int orbit, orbitSide; ULONGLONG orbitAt; ULONGLONG breakUntil, gndAt, obsAt, scanAt; int gndHit, obsBlocked; float gndY, obsTop; void *tgt; float rateYaw, yawRate; ULONGLONG rateAt; float sign[3], acc[3], prev[3]; ULONGLONG winAt, lastAt; float lastY, vy, lastX, lastZ, vx, vz; int flips[3]; } HeliCtl;
+typedef struct HeliCtl { void *gunTarget; ULONGLONG gunSince,gunClear; int pivot, detourFlag, detourSide; float detour[3]; ULONGLONG courseAt, detourUntil; int roofOrder; ULONGLONG roofCheckAt; int orbit, orbitSide; ULONGLONG orbitAt; ULONGLONG breakUntil, gndAt, obsAt, scanAt; int gndHit, obsBlocked; float gndY, obsTop; void *tgt; float rateYaw, yawRate; ULONGLONG rateAt; float sign[3], acc[3], prev[3]; ULONGLONG winAt, lastAt; float lastY, vy, lastX, lastZ, vx, vz; int flips[3]; } HeliCtl;
 static HeliCtl g_hctl[MAX_BOTS];
 static int flight_lane_clear(const float *p, float yaw, float distance)
 {
@@ -586,18 +586,17 @@ static void heli_fly(int i, Bot *b, void *v, int team, ULONGLONG t, Heli *h)
     if (climbFirst) b->fwd = 1;   /* (full collective until clear) */
     if (dy < -20 && c->vy > 2) b->fwd = -0.25f;   // far too high: brake (down)
     if (recovering && c->vy < -3) b->fwd = 1;
-    // Pilot weapons (simple, replacing the patch's rocket picker - the tester: "attack helis don't shoot rockets"): nose roughly on
-    // the target (0.3 rad) - fire in bursts, 1.1 s on / 0.4 s off; the weapon swaps every 6 s between slot 1 (guns) and
-    // slot 2 (rockets) with a select press at the start of each spell
-    // (the tester 2026-10-30: "choppers can't hit the broad side of a barn") fire only with the nose within ~5 m of the target
-    // sideways (0.3 rad was 60 m off at 200 m) and within 0.1 rad of its elevation
+    // Both faction attack helicopter blueprints equip pilot machine guns.
+    // Reacquire a contact after losing sight and let the equipped gun own ammunition and rate of fire.
     float yawTol = fmaxf(0.03f, atanf((airTarget ? 8.0f : 5.0f) / fmaxf(dist, 1)));
     float aimEl = atan2f(aim[1] - p[1], fmaxf(1, dist));   // (the real angle to it: tiltWant is limited, and held level near the ground)
     if (attack && firing && fabsf(yawErr) < yawTol && fabsf(aimEl - pitch) < fmaxf(0.1f, atanf(6.0f / fmaxf(dist, 1)))) {
         { static ULONGLONG fa; if (t >= fa) { fa = t + 5000; H->log("heli: %s fires at %s %.0f m away", (char *)b->player + OFF_PLAYER_NAME, airTarget ? "a helicopter" : "a target", dist); } }
-        ULONGLONG ph = t % 12000;
-        if (ph < 200) b->buttons |= BTN_WEAPON1; else if (ph >= 6000 && ph < 6200) b->buttons |= BTN_WEAPON2;
-        else if ((t % 1500) < 1100) b->buttons |= BTN_FIRE;
+        if(c->gunTarget!=c->tgt || t-c->gunClear>300){c->gunTarget=c->tgt;c->gunSince=t;}
+        c->gunClear=t;
+        ULONGLONG elapsed=t-c->gunSince;
+        if(elapsed<160)b->buttons|=BTN_WEAPON1;
+        else if(elapsed>=250 && (elapsed-250)%1500<1100)b->buttons|=BTN_FIRE;
     }
     static unsigned traced;
     if (t - h->logAt > 3000 && traced++ < 300) {
@@ -687,7 +686,7 @@ static int heli_think(int i, Bot *b, void *v, int seat, int team)
         if (order) {
             prepare_descent(i, b, order, t);
             if ((t / 250) % 2 == 0) b->buttons |= (t / 500) % 2 ? BTN_EXIT : BTN_INTERACT;
-            b->why = "deploying over flag"; return 1;
+            b->why = "deploying over flag"; radio_line(b,"Leaving the helicopter over our objective."); return 1;
         }
     }
     if (seat != 0) { combat_tick_vehicle(i, b, v, team, seat); return 1; }   // gunner / passenger seats: shoot

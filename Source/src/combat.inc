@@ -98,6 +98,8 @@ static void settings_load(void)
     g_set.combat = GetPrivateProfileIntA("Thugbot", "Combat", 1, path);
     g_set.peek = GetPrivateProfileIntA("Thugbot", "Peek", 1, path);
     g_set.vehicles = GetPrivateProfileIntA("Thugbot", "Vehicles", 0, path);
+    teamChatEnabled = GetPrivateProfileIntA("Thugbot","BotChat",1,path)!=0;
+    botBanter = GetPrivateProfileIntA("Thugbot","BotBanter",1,path)!=0;
     g_set.supplies = GetPrivateProfileIntA("Thugbot", "Supplies", 1, path);
     g_heliMode = GetPrivateProfileIntA("Thugbot", "HeliFly", THUGBOT_HELI_PORT, path) ? 2 : 0;   // (helicopter port: 0 pilots get out, else fly; needs Vehicles=1)
     g_aimLearn = GetPrivateProfileIntA("Thugbot", "AimLearn", 0, path);   // (off by default: the tester 2026-11-07 "forget the learning")
@@ -834,7 +836,7 @@ static int gear_tick(int i, Bot *b, void *soldier)
     const float *p = soldier_pos(soldier);
     b->fwd = b->strafe = 0;
     b->buttons &= ~(BTN_SPRINT | BTN_FIRE | BTN_ZOOM);
-    if (g->kind == GS_GADGET && !g->fired) {
+    if (g->kind == GS_GADGET && (!g->fired || g->support == KIT_REVIVE || g->support == KIT_REPAIR)) {
         int slot;
         if (kit_find_gadget(b->player, g->support, &slot) != g->asset || slot != g->slot) {
             b->buttons |= BTN_PRIMARY;
@@ -858,16 +860,17 @@ static int gear_tick(int i, Bot *b, void *soldier)
         int tool = g->support == KIT_REPAIR;
         int aligned = fabsf(wrap_pi(want - yaw)) < 0.50f && (!isfinite(el) || fabsf(wantEl - el) < 0.35f);
         if (!g->cancelled && e >= 1150 && aligned &&
-            (!g->firedAt ? e < 4500 : t - g->firedAt < (tool ? 3000 : 200))) {
+            (!g->firedAt ? e < 4500 : t - g->firedAt < (tool ? 3000 : g->support == KIT_REVIVE ? 900 : 200))) {
             b->buttons |= BTN_FIRE;
             if (!g->fired) {
+                radio_line(b,g->support==KIT_MED?"First aid here.":g->support==KIT_AMMO?"Ammo here.":g->support==KIT_REPAIR?"Repairing the vehicle.":"Using my revive kit.");
                 g->fired = 1;
                 g->firedAt = t;
                 g->supplyNext = t + (tool ? 6500 : 18000);
                 char name[128];
                 if (g_supplyDrops++ < 80) H->log("supply: %s uses %s in gadget %d", (char *)b->player + OFF_PLAYER_NAME,
                                                kit_asset_name(g->asset, name, sizeof name), g->slot);
-                if (!tool) {
+                if (g->support == KIT_MED || g->support == KIT_AMMO) {
                     if (g->support == KIT_AMMO) {
                         for (int j=0;j<32;j++) if (g_supplyDropsNear[j].owner == b->player && g_supplyDropsNear[j].kind == KIT_AMMO) g_supplyDropsNear[j].at = 0;
                         H->log("ammo: %s used its ammo can %s at %.1f %.1f %.1f", (char *)b->player + OFF_PLAYER_NAME,
@@ -882,7 +885,7 @@ static int gear_tick(int i, Bot *b, void *soldier)
                 }
             }
         }
-        primaryAt = g->firedAt ? g->firedAt + (tool ? 3300 : 850) : g->at + 4500;
+        primaryAt = g->firedAt ? g->firedAt + (tool ? 3300 : g->support == KIT_REVIVE ? 1200 : 850) : g->at + 4500;
         if (g->cancelled && primaryAt > t) {
             g->at = t - 4500;
             g->firedAt = 0;
@@ -896,7 +899,7 @@ static int gear_tick(int i, Bot *b, void *soldier)
     }
     b->why = g->kind == GS_LAUNCHER ? "grenade launcher" :
              g->support == KIT_MED ? "deploying first aid" :
-             g->support == KIT_AMMO ? "deploying ammo" : "repairing vehicle";
+             g->support == KIT_AMMO ? "deploying ammo" : g->support == KIT_REVIVE ? "reviving teammate" : "repairing vehicle";
     return 1;
 }
 static void launcher_consider(int i, Bot *b, Fight *f, void *soldier, int team, int visible)

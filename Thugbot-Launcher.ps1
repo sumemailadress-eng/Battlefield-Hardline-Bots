@@ -383,6 +383,7 @@ $xamlText = @'
             <TextBlock x:Name="Sub" Text="HARDLINE // COPS VS CRIMINALS // LAN BOTS" FontFamily="Consolas" FontSize="13" Foreground="#8E857B"/>
             <Button x:Name="BtnGitHub" Style="{StaticResource Btn}" Content="GITHUB" ToolTip="https://github.com/sumemailadress-eng/Battlefield-Hardline-Bots" Padding="10,0" Margin="12,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
+          <TextBlock x:Name="PadHint" Visibility="Collapsed" Foreground="#F2F2F2" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
             <Button x:Name="TabServers" Style="{StaticResource OBtn}" Content="SERVERS" Width="120" Padding="0,4" Margin="0,0,8,0"/>
             <Button x:Name="TabMaps" Style="{StaticResource Btn}" Content="MAPS" Width="120" Padding="0,4" Margin="0"/>
@@ -490,6 +491,8 @@ $xamlText = @'
               <Button x:Name="BtnDiff" Style="{StaticResource Btn}" Content="DIFFICULTY: HARD" ToolTip="Click for the next level: easy, normal, hard, veteran, elite"/>
               <Button x:Name="BtnAimLearn" Style="{StaticResource Btn}" Content="AIM LEARNING: ON" ToolTip="Bots tune their aim from what they hit, and keep it between rounds"/>
               <Button x:Name="BtnAimMax" Style="{StaticResource Btn}" Content="LEARN LIMIT: 100%" ToolTip="How far aim learning may go: 0, 25, 50, 75 or 100%. Difficulty limits it as well"/>
+              <Button x:Name="BtnBotChat" Style="{StaticResource Btn}" Content="BOT CHAT" ToolTip="Team chat for bot requests, support and objectives"/>
+              <Button x:Name="BtnBanter" Style="{StaticResource Btn}" Content="BOT BANTER" ToolTip="Occasional all-chat replies between opposing bots after a confirmed kill. Requires Bot Chat."/>
               <Button x:Name="BtnVehDmg" Style="{StaticResource Btn}" Content="VEHICLE DMG: 100%" ToolTip="Damage bots in vehicles (their guns, running you over) do to human players: 0, 25, 50, 100, 200, 300 or 400%"/>
             </UniformGrid>
 
@@ -629,7 +632,7 @@ try { $win = [Windows.Markup.XamlReader]::Parse($xamlText) } catch { Write-Host 
 function Find-Ctl([string]$name) { $win.FindName($name) }
 $ui = @{}
 foreach ($nm in 'GlowR', 'GlowB', 'LightR', 'LightW', 'LightB', 'TitleBox', 'TitleO', 'TitleB', 'TitleW', 'Slice1', 'Slice2', 'Sub', 'BtnBackStart', 'BtnBackStop', 'DotMysql', 'TxtMysql', 'DotWeb', 'TxtWeb', 'DotRedir', 'TxtRedir', 'DotEmu', 'TxtEmu',
-    'SelTitle', 'SelMap', 'SelImg', 'SelName', 'SelPorts', 'SelStatus', 'BtnBotsDn', 'BtnBotsUp', 'TxtBots', 'BtnTixDn', 'BtnTixUp', 'TxtTix', 'ChkTicketUnranked', 'TicketScale','BtnBotsOn', 'BtnStart', 'BtnStop', 'BtnRestart', 'BtnRound', 'BtnNext', 'BtnVeh', 'BtnDiff', 'BtnAimLearn', 'BtnAimMax', 'BtnVehDmg',
+    'SelTitle', 'SelMap', 'SelImg', 'SelName', 'SelPorts', 'SelStatus', 'BtnBotsDn', 'BtnBotsUp', 'TxtBots', 'BtnTixDn', 'BtnTixUp', 'TxtTix', 'ChkTicketUnranked', 'TicketScale','BtnBotsOn', 'BtnStart', 'BtnStop', 'BtnRestart', 'BtnRound', 'BtnNext', 'BtnVeh', 'BtnDiff', 'BtnAimLearn', 'BtnAimMax', 'BtnVehDmg', 'BtnBotChat', 'BtnBanter',
     'TxtProfUser', 'TxtProfPass', 'BtnProfSave', 'TxtProfState', 'BtnLearned', 'Btn3D', 'BtnClassic', 'BtnCheckUpd', 'BtnUpdate', 'RotCount', 'RotTitle', 'LstRot', 'BtnPlay', 'BtnUp', 'BtnDown', 'BtnRemove', 'LstMaps', 'LstModes',
     'BtnGitHub', 'BtnAdd', 'BtnAllMode', 'BtnFill', 'Log', 'TabServers', 'TabMaps', 'PageServers', 'PageMaps', 'BtnShow3D', 'LstReports', 'BtnMapReload', 'BtnMapBrowser', 'WebHost', 'WebMsg') { $ui[$nm] = Find-Ctl $nm }
 foreach ($n in 1..4) { foreach ($p in 'Card', 'CardImg', 'CardState', 'CardName', 'CardMap', 'CardPlayers', 'CardJoin') { $ui["$p$n"] = Find-Ctl "$p$n" } }
@@ -976,6 +979,13 @@ function Start-Bf4([int]$n) {
     $rows = Read-Rows $s
     Say "Starting server $n$(if ($botsOn -and $bots -gt 0) { " with $bots bots" } else { ' (no bots)' })$(if ($rows.Count) { " on $(Map-Name $rows[0][0]), $(Mode-Name $rows[0][1])" })..."
     Start-Process -FilePath $bat -WorkingDirectory $server | Out-Null
+    if ($botsOn -and $bots -gt 0) {
+        $node = Get-Command node -ErrorAction SilentlyContinue
+        if ($node) {
+            $recorder = Join-Path $PSScriptRoot 'tools\Map3D\record.js'
+            Start-Process $node.Source -ArgumentList @('"' + $recorder + '" "' + $bat + '"') -WorkingDirectory $server -WindowStyle Hidden | Out-Null
+        } else { Say 'Match recording and bot chat require Node.js on the server.' }
+    }
     if ($botsOn -and $n -eq 1) { Start-Helpers }
     Wait-Ms 1500; Refresh-Servers; Fill-Rotation
 }
@@ -1121,6 +1131,8 @@ function Update-Veh {
     $ui.BtnDiff.Content = 'DIFFICULTY: ' + (Ini-Get 'Difficulty' 'hard').ToUpper()
     $ui.BtnAimLearn.Content = $(if ((Ini-Get 'AimLearn' '0') -ne '0') { 'AIM LEARNING: ON' } else { 'AIM LEARNING: OFF' })
     $ui.BtnAimMax.Content = 'LEARN LIMIT: ' + [int]([double](Ini-Get 'AimLearnMaxSkill' '1') * 100) + '%'
+    $ui.BtnBanter.Content = if ((Ini-Get 'BotBanter' '1') -eq '0') { 'BOT BANTER: OFF' } else { 'BOT BANTER: ON' }
+    $ui.BtnBotChat.Content = if ((Ini-Get 'BotChat' '1') -eq '0') { 'BOT CHAT: OFF' } else { 'BOT CHAT: ON' }
     $ui.BtnVehDmg.Content = 'VEHICLE DMG: ' + [int](Ini-Get 'VehicleDamageToHumans' '100') + '%'
 }
 # (the ini is read again at once: "ini" in Thugbot_cmd.txt. Applies to running servers, new settings at the next fight.)
@@ -1176,6 +1188,18 @@ $ui.BtnAimMax.Add_Click({ Safe {
     $st = 0, 0.25, 0.5, 0.75, 1; $cur = [double](Ini-Get 'AimLearnMaxSkill' '1'); $next = 0; foreach ($x in $st) { if ($x -gt $cur + 0.01) { $next = $x; break } }
     Ini-Set 'AimLearnMaxSkill' ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $next)); Ini-Apply; Update-Veh; Say "Aim learning limit: $([int]($next * 100))% (all servers, now)."
 } })
+$ui.BtnBanter.Add_Click({ Safe {
+    $next = if ((Ini-Get 'BotBanter' '1') -eq '0') { '1' } else { '0' }
+    Ini-Set 'BotBanter' $next
+    Ini-Apply
+    Update-Veh
+} })
+$ui.BtnBotChat.Add_Click({ Safe {
+    $next = if ((Ini-Get 'BotChat' '1') -eq '0') { '1' } else { '0' }
+    Ini-Set 'BotChat' $next
+    Ini-Apply
+    Update-Veh
+} })
 $ui.BtnVehDmg.Add_Click({ Safe {
     $st = 0, 25, 50, 100, 200, 300, 400; $cur = [int](Ini-Get 'VehicleDamageToHumans' '100'); $next = 0; foreach ($x in $st) { if ($x -gt $cur) { $next = $x; break } }
     Ini-Set 'VehicleDamageToHumans' ([string]$next); Ini-Apply; Update-Veh; Say "Damage from bots' vehicles to people: $next% (all servers, now)."
@@ -1207,7 +1231,7 @@ function Get-LatestRelease {
     $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$($script:updRepo)/releases?per_page=20" -Headers @{ 'User-Agent' = 'Thugbot-Launcher' } -TimeoutSec 8 -ErrorAction Stop
     $r = @($rel | Where-Object { -not $_.draft } | Sort-Object { [datetime]$_.published_at } -Descending) | Select-Object -First 1
     if (-not $r) { return $null }
-    $zip = @($r.assets | Where-Object { $_.name -like '*.zip' }) | Select-Object -First 1
+    $zip = @($r.assets | Where-Object { $_.name -like '*.zip' } | Sort-Object updated_at -Descending) | Select-Object -First 1
     return [pscustomobject]@{ Tag = $r.tag_name; Version = Ver-Parse $r.tag_name; Url = $(if ($zip) { $zip.browser_download_url } else { $r.zipball_url }); Asset = $(if ($zip) { $zip.name } else { 'zipball' }); Page = $r.html_url }
 }
 function Check-Update([switch]$Quiet) {
@@ -1504,4 +1528,9 @@ $win.Add_Loaded({
     Safe { Update-Services; Update-Veh; Select-Server $script:sel; $glTimer.Start(); $polTimer.Start(); $stTimer.Start(); Say 'Ready. START BACKEND, pick a server, START SERVER, then JOIN.' }
 })
 $win.Add_Closed({ $glTimer.Stop(); $polTimer.Stop(); $stTimer.Stop(); if ($script:nodeProc -and -not $script:nodeProc.HasExited) { try { $script:nodeProc.Kill() } catch {} } })
+try {
+    $padSources=@('PadMenuInput.cs','LauncherController.cs','LauncherPadDialogs.cs') | ForEach-Object {Join-Path $PSScriptRoot "tools\$_"}
+    Add-Type -Path $padSources -ReferencedAssemblies @('System','WindowsBase','PresentationCore','PresentationFramework','System.Xaml') -ErrorAction Stop
+    $script:launcherPad=New-Object ThugbotLauncher.LauncherController $win
+} catch { Say "Controller navigation unavailable. $($_.Exception.Message)" }
 try { [void]$win.ShowDialog() } catch { Write-Host "Thugbot Launcher failed: $($_.Exception.Message)"; exit 1 }

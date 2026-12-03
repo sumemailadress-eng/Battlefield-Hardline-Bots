@@ -106,6 +106,11 @@ static void editor_command(const char *who, const char *text)
     void *pl = player_by_name(who);
     float g[3];
     int have = pl && player_ground(pl, g);
+    if (!strcmp(text,"!ladder") && have && !player_in_vehicle(pl)) {
+        void *s=bot_soldier(pl);
+        if(s) ladder_mark(who,soldier_pos(s),soldier_yaw(s));
+        return;
+    }
     if (!strcmp(text, "!ammo") || !strcmp(text, "!medic") || !strcmp(text, "!repair")) {
         if (g_ordersOn && pl && !is_bot_player(pl)) {
             int kind = !strcmp(text, "!ammo") ? KIT_AMMO : !strcmp(text, "!medic") ? KIT_MED : KIT_REPAIR;

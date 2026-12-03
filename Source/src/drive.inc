@@ -47,7 +47,8 @@ static int solid_wall(const float *c0, float dx, float dz, float from, float to,
 }
 typedef struct Drive {
     float watchWaypoint[3], watchPos[3], watchDistance, watchYaw, watchArc, watchTravel;
-    ULONGLONG watchAt, alternateRoadUntil;
+    ULONGLONG watchAt, alternateRoadUntil, jamUntil; float jam[3];
+    float merge[3];ULONGLONG mergeUntil;
     float lastSteer; ULONGLONG cornerUntil; float corner[3], outgoing; ULONGLONG junctionLogAt; int trustLogged; int exitDone, exitOn, exitDir, reposition, repositionTries; ULONGLONG exitAt, exitProbeAt; float exitPos[3], exitTurn; int finalRun, approachRetries, approachFlag; float blockedApproach[3], failedStart[3]; ULONGLONG retryStartUntil; ULONGLONG rearAt; float rearRoom; ULONGLONG finalAt, finalChkAt; float finalPos[3]; ULONGLONG noMaskSince, navWaitAt; int checkedFront, yield; ULONGLONG startAt, lookAt, edgeAt; float freeC, freeL, freeR; void *veh; ULONGLONG progressAt, reverseUntil, stoppedSince, exitFrom, noRouteSince, traceAt; float progressPos[3], reverseTurn, roadGoal[3], planGoal[3]; int stuck; ULONGLONG turnAroundAt; float stuckYaw; int xfRejected;
                        float motionYawPos[3], stYaw, stTurn; int lastSign, xfKey, stN; ULONGLONG signAt, stAt; float lastFwd, motionPos[3], motionYaw, matrixOff, avoidTurn; ULONGLONG yieldSince; ULONGLONG motionPosAt, motionAt; int motionN; int onNet, onLine, queueing, turningAround; float netGoal[3], cross, queueGap, footAhead, speed, speedPos[3], prevErr; ULONGLONG speedAt, queueAt, queueSince, blockStillSince, passUntil, laneUntil; int crewOut; } Drive;
 static Drive g_drv[MAX_BOTS];
@@ -976,6 +977,16 @@ static int drive_leave_slot(Bot *b, Drive *d, void *v, const float *vp, ULONGLON
             d->exitDone = 1; d->reposition = 0;
             return 0;
         }
+        float aheadYaw=drive_yaw(d,v,t);
+        float merge[3]={vp[0]+sinf(aheadYaw)*d->exitDir*8,vp[1],vp[2]+cosf(aheadYaw)*d->exitDir*8};
+        for(int j=0;j<H->botCount;j++){
+            Drive *lead=g_drv+j;
+            if(lead==d || t>=lead->mergeUntil || !g_bot[j].inVehicle || !H->bots[j] ||
+               player_vehicle(H->bots[j],NULL)!=lead->veh || fabsf(merge[1]-lead->merge[1])>2.2f ||
+               dist2d(merge,lead->merge)>5)continue;
+            d->mergeUntil=0;d->exitProbeAt=t;b->fwd=b->turn=0;b->why="waiting for garage exit";return 1;
+        }
+        memcpy(d->merge,merge,12);d->mergeUntil=t+1500;
         d->exitTurn = d->exitDir < 0 ? 0 : fmaxf(-0.24f, fminf(0.24f, (dl - dr) * 0.12f));
         if (!d->exitOn) {
             d->exitOn = 1;
@@ -1027,6 +1038,8 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
     if (!d->progressPos[0] && !d->progressPos[2]) memcpy(d->progressPos, vp, 12);
     if (seat == 0) drive_motion(d, v, vp, t);
     if (seat == 0 && t - d->speedAt >= 300) { float ds = dist2d(vp, d->speedPos), dt = (t - d->speedAt) / 1000.0f; if (d->speedAt && dt < 2 && ds / dt < 80) d->speed = ds / dt; memcpy(d->speedPos, vp, 12); d->speedAt = t; }
+    if (seat>0 && repair_exit(i,v,t)) { b->buttons=(t/250)%2 ? BTN_EXIT : BTN_BOARD_RELEASE; b->fwd=b->strafe=0; return 1; }
+    if (seat==0 && repair_halt(i,b,v,t)) { b->fwd=b->strafe=b->turn=0; b->buttons=0; b->why="waiting for mechanic"; d->progressAt=t; memcpy(d->progressPos,vp,12); return 1; }
     choose_target(i, b, team, vp);
     if (d->approachFlag != b->targetFlag + 1) {
         d->approachFlag = b->targetFlag + 1; d->approachRetries = 0; d->finalRun = 0; d->roadGoal[0] = 0;
@@ -1133,6 +1146,7 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
             memcpy(to, b->target, 12);
         memcpy(d->roadGoal, to, 12);
         nav_set_path_mask(mask); nav_set_vehicle_width(1.3f);
+        nav_set_vehicle_avoid(t<d->jamUntil?d->jam:NULL,4.5f);
         nav_set_path_owner(i);
         vnet_sync(t);
         int vn, vnDeferred = 0;   // a saved vehicle route first
@@ -1158,7 +1172,7 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
         int n = vnDeferred || (netKeep && !vn) ? 0 : vn ? vn : nav_find_path(g_nav, ray_cast, from[0], from[1], from[2], to[0], to[1], to[2], b->path, BRAIN_PATH_MAX);
         int deferred = vnDeferred || (netKeep && !vn) || (!n && nav_last_deferred());
         if (netKeep && !vn) b->planAt = t;
-        nav_set_path_owner(-1); nav_set_path_mask(NULL);
+        nav_set_path_owner(-1); nav_set_path_mask(NULL); nav_set_vehicle_avoid(NULL,0);
         if (!n && !deferred) {
             if (t >= d->retryStartUntil && startNode >= 0) {
                 memcpy(d->failedStart, from, sizeof d->failedStart);
@@ -1296,6 +1310,7 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
     }
     if (t >= d->queueAt) { d->queueAt = t + 150; route_queue(i, b, d, v, vp, t); }
 
+    if(!b->npts){b->fwd=b->turn=0;return 1;}
     float err = wrap_pi(atan2f(aim[0] - vp[0], aim[2] - vp[2]) - drive_yaw(d, v, t));
     if (b->wp < b->npts && t >= d->watchAt) {
         const float *q = &b->path[3 * b->wp];
@@ -1575,8 +1590,52 @@ static float route_gap(const Bot *b, const float *from, const float *q, float si
 // Waiting its turn (from earlier development code): the nearest vehicle on the route ahead within 30 m. The driver stops 9 m behind it.
 // Two that each have the other on their route: the lower bot number goes, a human always. Coming straight at each other:
 // both keep right and pass. One ahead that has not moved for 20 s (an empty parked one: 5 s) is passed by steering round it.
+static int bypass_blocked(const float *a,const float *z,const float *block,float radius)
+{
+    float dx=z[0]-a[0],dz=z[2]-a[2],len=dx*dx+dz*dz;
+    float u=len>0.001f?fmaxf(0,fminf(1,((block[0]-a[0])*dx+(block[2]-a[2])*dz)/len)):0;
+    return fabsf(a[1]+u*(z[1]-a[1])-block[1])<2.8f &&
+        hypotf(a[0]+u*dx-block[0],a[2]+u*dz-block[2])<radius;
+}
+static int drawn_bypass(Bot *b,const float *pos,const float *block)
+{
+    if(!g_vgN || !g_vgLinks || b->wp>=b->npts)return 0;
+    int rejoin=b->wp;
+    while(rejoin<b->npts && (dist2d(pos,b->path+3*rejoin)<dist2d(pos,block)+7 ||
+          bypass_blocked(b->path+3*rejoin,b->path+3*rejoin,block,5)))rejoin++;
+    if(rejoin>=b->npts)return 0;
+    const float *goal=b->path+3*rejoin;
+    int end=-1,start=-1;float endDist=2.2f,startDist=18;
+    for(int k=0;k<g_vgN;k++){
+        const float *p=g_vgP[k];float d=dist2d(pos,p),e=dist2d(goal,p);
+        if(e<endDist && fabsf(goal[1]-p[1])<1.5f){end=k;endDist=e;}
+        if(d<startDist && fabsf(p[1]-pos[1])<2 && !bypass_blocked(pos,p,block,4) && vnet_join_clear(pos,p)){start=k;startDist=d;}
+    }
+    if(start<0 || end<0 || start==end)return 0;
+    static int parent[VG_MAX],open[VG_MAX];
+    for(int k=0;k<g_vgN;k++)parent[k]=-1;
+    int n=1;open[0]=start;parent[start]=start;
+    for(int qi=0;qi<n && parent[end]<0;qi++){
+        int a=open[qi];
+        for(int e=g_vgLinkStart[a];e<g_vgLinkStart[a+1];e++){
+            int z=g_vgLinks[e];
+            if(parent[z]>=0 || bypass_blocked(g_vgP[a],g_vgP[z],block,4))continue;
+            parent[z]=a;open[n++]=z;
+        }
+    }
+    if(parent[end]<0 || !vnet_join_clear(g_vgP[end],goal))return 0;
+    int rev[BRAIN_PATH_MAX],count=0,k=end;
+    while(k!=start && count<BRAIN_PATH_MAX-1){rev[count++]=k;k=parent[k];}
+    if(k!=start)return 0;
+    rev[count++]=start;
+    int tail=b->npts-rejoin;if(count+tail>BRAIN_PATH_MAX)return 0;
+    memmove(b->path+3*count,goal,12*tail);
+    for(int j=0;j<count;j++)memcpy(b->path+3*j,g_vgP[rev[count-j-1]],12);
+    b->wp=0;b->npts=count+tail;return 1;
+}
 static void route_queue(int i, Bot *b, Drive *d, void *v, const float *vp, ULONGLONG t)
 {
+    const float *block=NULL;
     float gap = 99, blockSpeed = 0; int parked = 0, wasQueueing = d->queueing;
     d->queueGap = 99; d->queueing = 0;
     if (!g_vehQueue || !d->onNet || !b->npts || b->wp >= b->npts || t < d->passUntil) { d->queueSince = d->blockStillSince = 0; return; }
@@ -1596,19 +1655,45 @@ static void route_queue(int i, Bot *b, Drive *d, void *v, const float *vp, ULONG
         int mutual = ob >= 0 && g_drv[ob].veh == v2 && g_bot[ob].npts && g_bot[ob].wp < g_bot[ob].npts && route_gap(&g_bot[ob], q, vp, side, 30) >= 0;
         int comingAtMe = dd > 0.5f && sp2 > 1.0f && w[0] * (vp[0] - q[0]) / dd + w[1] * (vp[2] - q[2]) / dd > 0.7f * sp2;
         if (comingAtMe || (mutual && i < ob)) { if (g < 24) d->laneUntil = t + 1500; continue; }
-        if (g < gap) { gap = g; blockSpeed = sp2; parked = 0; }
+        if (g < gap) { gap = g; block=q; blockSpeed = sp2; parked = 0; }
     }
     for (int k = 0; k < g_knownVehN; k++) {
         KnownVeh *kv = &g_knownVeh[k];
         if (kv->v == v || kv->occupied || t - kv->seenAt > 3000 || dist2d(vp, kv->pos) > 26 || name_is_air(kv->name)) continue;
         float g = route_gap(b, vp, kv->pos, 2.2f, 22);
-        if (g >= 0 && g < gap) { gap = g; blockSpeed = 0; parked = 1; }
+        if (g >= 0 && g < gap) { gap = g; block=kv->pos; blockSpeed = 0; parked = 1; }
     }
     d->queueGap = gap;
+    // Yield before converging paths reach the same lane, including garage exits.
+    for(int j=0;j<H->botCount;j++){
+        Bot *other=g_bot+j;Drive *lead=g_drv+j;
+        if(j==i || !other->alive || !other->inVehicle || !other->player || other->player!=H->bots[j] ||
+           !lead->veh || player_vehicle(other->player,NULL)!=lead->veh || !lead->onNet || other->wp<0 || other->wp>=other->npts)continue;
+        const float *here=veh_pos(lead->veh);
+        if(!here || dist2d(vp,here)>30 || fabsf(vp[1]-here[1])>4)continue;
+        for(int k=b->wp;k<b->npts && k<b->wp+4;k++){
+            const float *merge=b->path+3*k;float mine=dist2d(vp,merge);
+            if(mine<6 || mine>22)continue;
+            float theirs=route_gap(other,here,merge,2.4f,24);
+            if(theirs<0 || (theirs>mine-3 && (theirs>mine+3 || j>i)))continue;
+            if(lead->queueing && t-lead->queueSince>4000)continue;
+            if(mine<gap){gap=mine;block=here;blockSpeed=lead->speed;parked=0;}
+            break;
+        }
+    }
+    d->queueGap=gap;
     if (gap >= 11.5f) { d->queueSince = d->blockStillSince = 0; return; }
     if (blockSpeed > 1.5f) d->blockStillSince = 0; else if (!d->blockStillSince) d->blockStillSince = t;
     if (d->blockStillSince && t - d->blockStillSince > (parked ? 5000u : 20000u)) {
-        d->passUntil = t + 10000; d->queueSince = d->blockStillSince = 0; d->queueGap = 99;
+        if(block && drawn_bypass(b,vp,block)){
+            d->queueSince=d->blockStillSince=0;d->queueGap=99;d->passUntil=t+450;
+            b->why="taking side street";return;
+        }
+        if(block && g_nav && !g_navBuilding){
+            memcpy(d->jam,block,12);d->jamUntil=d->alternateRoadUntil=t+20000;
+            d->onNet=d->onLine=0;b->wp=b->npts=0;b->planAt=0;nav_cancel_path(i);
+        }
+        d->queueSince=d->blockStillSince=0;d->queueGap=0;d->queueing=1;
         static unsigned pl; if (pl++ < 40) H->log("queue: %s has waited long enough behind a %s vehicle at %.0f %.0f - goes round it", (char *)b->player + OFF_PLAYER_NAME, parked ? "parked" : "stopped", vp[0], vp[2]);
         return;
     }
@@ -2108,6 +2193,7 @@ static void squad_board_call(int i, void *v, ULONGLONG t)
         if (dist2d(sp, vp) > 40 || fabsf(sp[1] - vp[1]) > 8) continue;
         g_getIn[o].v = v; g_getIn[o].by = H->bots[i]; g_getIn[o].until = t + 12000; g_getIn[o].logged = 0;
         g_bot[o].npts = 0; g_bot[o].planAt = 0; g_bot[o].takingAt = 0; free--;
+        radio_line(&g_bot[i],"I have an open seat. Squad, get in.");
         static unsigned sl; if (sl++ < 40) H->log("squad: %s takes the %s and calls %s in (%.0f m away)", (char *)H->bots[i] + OFF_PLAYER_NAME, nm, (char *)H->bots[o] + OFF_PLAYER_NAME, dist2d(sp, vp));
     }
 }
@@ -2199,6 +2285,7 @@ static void help_supply_call(void *p, int kind, ULONGLONG t)
         return;
     }
     help_begin(best, p, t + 32000, kind, vehicle);
+    radio_line(&g_bot[best],kind==KIT_REPAIR?"On my way with a repair tool.":kind==KIT_MED?"Bringing first aid.":"Bringing ammo.");
     const char *helper = (char *)H->bots[best] + OFF_PLAYER_NAME;
     H->log("help: %s asked for %s, %s is responding", who, what, helper);
     say_to(who, "Thugbot: %s is bringing %s", helper, what);

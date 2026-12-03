@@ -40,6 +40,7 @@ typedef struct Bot {
     ULONGLONG sideAt, sideFloorAt; float sideNudge; int sideFloorOk;   // wall at the side: which way to step, floor there
     ULONGLONG lookAheadAt;
     const char *why;                // what it is doing this frame ("bots" dump)
+    ULONGLONG approachAfter,crowdSample,skySince;float crowdAnchor[3];int crowdFlag;
     int attackFlag;                 // flag index + 1 it last chose to attack (0 none) - kept across target resets
     ULONGLONG attackChooseAt;       // next time it may change the flag it attacks
     float steerPrev, flipYaw, flipWant, flipDist; unsigned flips;
@@ -118,6 +119,10 @@ static void center_path(float *pts, int n, int from);
 static int target_dead(const float *p);
 static volatile LONG g_unblockAll;   // "unblock": every temporary grid block back now
 static void target_mark_alive(const float *p);
+static int ladder_tick(int i,Bot *b,void *s,const float *p,ULONGLONG t);
+static int repair_halt(int i,Bot *b,void *v,ULONGLONG t);
+static int repair_exit(int i,void *v,ULONGLONG t);
+static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,ULONGLONG t);
 static void lifts_level_reset(void);   // lifts.inc
 static int lift_ride(Bot *b, void *soldier, const float *pos, ULONGLONG t, int activeOnly);
 static int parachute_fall(int i, Bot *b, void *soldier, const float *pos, ULONGLONG t, const float *aim);
@@ -259,8 +264,27 @@ static void learn_save(void)
     H->log("learn: saved %s (%d stuck spot(s), %d heat cell(s))", path, g_learn->nSpots, g_learn->nHeat);
 }
 
+static void service_reset(void);
+static ULONGLONG roundStarted;
+static int teamChatEnabled=1,botBanter=1;
+static struct {ULONGLONG at; char text[144];} teamRadio[3];
+static ULONGLONG radioSpeakerAfter[MAX_BOTS],radioTacticalAfter[3];
+static int radio_line(Bot *b,const char *message)
+{
+    int team=FIELD(b->player,OFF_PLAYER_TEAM,int);
+    ULONGLONG now=now_ms();
+    int speaker=(int)(b-g_bot);
+    if(!teamChatEnabled || team<1 || team>2 || speaker<0 || speaker>=MAX_BOTS ||
+       now<radioSpeakerAfter[speaker] || now-teamRadio[team].at<7000)return 0;
+    radioSpeakerAfter[speaker]=now+22000;
+    snprintf(teamRadio[team].text,sizeof teamRadio[team].text,"%.40s: %s",(char*)b->player+OFF_PLAYER_NAME,message);
+    teamRadio[team].at=now;
+    return 1;
+}
 static void brain_level_reset(void)
 {
+    memset(radioSpeakerAfter,0,sizeof radioSpeakerAfter);memset(radioTacticalAfter,0,sizeof radioTacticalAfter);
+    service_reset();roundStarted=now_ms();memset(teamRadio,0,sizeof teamRadio);
     learn_save();
     if (g_nav) { nav_cancel_paths(); nav_free(g_nav); g_nav = NULL; }
     g_navBuilding = 0;
@@ -878,6 +902,47 @@ static int scrape_wall_ahead(const float *pos, float yaw)
     return 0;
 }
 
+static int walk_side(const float *p,float angle,float distance,float *q)
+{
+    float top[3]={p[0]+sinf(angle)*distance,p[1]+0.8f,p[2]+cosf(angle)*distance};
+    float bottom[3]={top[0],p[1]-1,top[2]},normal[3];
+    return ray_cast(top,bottom,q,normal) && normal[1]>0.65f && foot_connector(p,q);
+}
+static const float *foot_passing_room(int i,Bot *b,int team,const float *pos,const float *aim,ULONGLONG t)
+{
+    static struct {float p[3];ULONGLONG probe,until;int flag;} lanes[MAX_BOTS];
+    if(t<lanes[i].until && lanes[i].flag==b->targetFlag && dist2d(pos,lanes[i].p)>1.2f &&
+       dist2d(pos,lanes[i].p)<9 && !nav_fixed_wall_blocks(pos,lanes[i].p))return lanes[i].p;
+    lanes[i].until=0;
+    if(t<lanes[i].probe)return aim;
+    lanes[i].probe=t+750+(i%7)*80;
+    float ahead[3];memcpy(ahead,aim,12);
+    for(int k=b->wp+1;k<b->npts && dist2d(pos,ahead)<5;k++)memcpy(ahead,b->path+3*k,12);
+    float len=dist2d(pos,ahead);
+    if(len<3 || fabsf(pos[1]-ahead[1])>3)return aim;
+    float dx=(ahead[0]-pos[0])/len,dz=(ahead[2]-pos[2])/len;
+    int count=0,obstructed=0;float left=0,right=0;
+    for(int j=0;j<H->botCount;j++){
+        Bot *o=&g_bot[j];if(i==j || !o->alive || !o->player || FIELD(o->player,OFF_PLAYER_TEAM,int)!=team)continue;
+        const float *p=o->lastPos;if(o->inVehicle || fabsf(p[1]-pos[1])>2 || dist2d(pos,p)>9)continue;
+        float x=p[0]-pos[0],z=p[2]-pos[2],along=x*dx+z*dz,side=x*dz-z*dx;
+        count++;if(along>=-0.4f && along<7 && fabsf(side)<2.6f)obstructed=1;
+        if(along>=-1){if(side>0)right++;else left++;}
+        if(t<lanes[j].until){if((lanes[j].p[0]-pos[0])*dz-(lanes[j].p[2]-pos[2])*dx>0)right++;else left++;}
+    }
+    if(count<2 || !obstructed)return aim;
+    int side=right==left?(i%2?1:-1):right<left?1:-1;
+    float back[3],u=fminf(1,8/len);
+    for(int k=0;k<3;k++)back[k]=pos[k]+u*(ahead[k]-pos[k]);
+    for(int trial=0;trial<2;trial++,side=-side){
+        float a=atan2f(dx,dz)+side*0.72f,q[3];
+        if(!walk_side(pos,a,5.25f,q) || !foot_connector(q,back))continue;
+        memcpy(lanes[i].p,q,12);lanes[i].flag=b->targetFlag;lanes[i].until=t+2000;
+        return lanes[i].p;
+    }
+    return aim;
+}
+
 static int scrape_side_clear(const float *pos, float yaw, int side)
 {
     float dx = cosf(yaw) * side, dz = -sinf(yaw) * side;
@@ -1414,6 +1479,7 @@ static void bot_think(int i)
         if (k >= 0) {
             void *kv = vehicle_known_ptr(k);
             int told = kv && kv == g_kickVeh && t < g_kickUntil;
+            if (!told && repair_exit(i,kv,t)) { b->buttons=(t/250)%2 ? BTN_EXIT : BTN_BOARD_RELEASE; b->fwd=b->strafe=0; return; }
             if (!told && crew_follow_out_k(i, k, t)) { told = 1; static unsigned cl; static ULONGLONG clAt[MAX_BOTS]; if (t - clAt[i] > 6000 && cl++ < 30) { clAt[i] = t; H->log("drive: %s gets out (out with the player, passenger seat)", (char *)player + OFF_PLAYER_NAME); } }
             if (told) { b->noVeh = kv; b->noVehUntil = t + 30000; }
             if (!told && (vehicle_has_driver(k) || t - b->seatedSince < 3000)) { b->why = "passenger"; b->buttons = 0; if (!pax_think(i, b, soldier, kv, team)) combat_tick(i, b, soldier, team); b->fwd = b->strafe = 0; b->buttons |= BTN_LEAN; return; }
@@ -1434,6 +1500,7 @@ static void bot_think(int i)
         memcpy(b->progressPos, pos, 12);
         return;
     }
+    if (field_service(i,b,soldier,pos,team,t)) return;
     choose_target(i, b, team, pos);
     if (b->target[0] == 0 && b->target[2] == 0) { b->fwd = b->strafe = b->turn = 0; return; }
 
@@ -1649,6 +1716,29 @@ static void bot_think(int i)
         b->fixedDetourUntil=t+8000;b->npts=b->wp=0;b->route=b->lroute=-1;
         b->planAt=0;resume_drop(i);
     }
+    if(!assisting && b->crowdSample>b->spawnAt && t>b->crowdSample+6500 && t>b->approachAfter &&
+       !b->enemy && !b->takingAt && !b->doorId && !b->openingUntil && !b->escapeUntil && b->targetFlag>=0 &&
+       b->wp>=0 && b->wp<b->npts){
+        b->approachAfter=t+14000;
+        const float *block=NULL;
+        for(int j=0;j<H->botCount;j++){
+            Bot *mate=g_bot+j;
+            if(i==j || !mate->alive || !mate->player || mate->inVehicle || mate->targetFlag!=b->targetFlag ||
+               FIELD(mate->player,OFF_PLAYER_TEAM,int)!=team || fabsf(mate->lastPos[1]-pos[1])>2 ||
+               mate->crowdSample<=mate->spawnAt || t<mate->crowdSample+4500)continue;
+            float gap=dist2d(pos,mate->lastPos);
+            if(gap>=4.5f && gap<14 && dist2d(mate->lastPos,b->target)<dist2d(pos,b->target)){block=mate->lastPos;break;}
+        }
+        if(block){
+            int ri=-1;float alt[BRAIN_PATH_MAX*3];
+            int n=routes_pick_approach(pos,b->target,alt,BRAIN_PATH_MAX,&ri,b->route,block);
+            if(n>1){
+                nav_cancel_path(i);resume_drop(i);memcpy(b->path,alt,n*12);b->wp=0;b->npts=n;
+                b->route=ri;b->lroute=-1;b->planAt=t;b->crowdSample=t;
+                radio_line(b,"Taking another approach to the same flag.");
+            }
+        }
+    }
     resume_note(i, b);
     if (b->roofVeh && t >= b->roofAt) {   // roof helicopter: does the plan reach its roof? Logged now and then; no way up after 25 s - left alone for 3 min, and the map noted for a drawn route
         b->roofAt = t + 8000;
@@ -1741,6 +1831,7 @@ static void bot_think(int i)
             aim = waitAim; hold = 0; b->why = "heading out while its route is planned";
         }
     }
+    if (!b->doorId && !b->openingUntil && ladder_tick(i,b,soldier,pos,t)) { b->progressAt=b->progAt=t; return; }
     if (lift_ride(b, soldier, pos, t, 0)) {
         b->brStage = 0;
         b->idleAt = b->progAt = b->progressAt = t;
@@ -1758,6 +1849,8 @@ static void bot_think(int i)
         if (!b->enemy) { b->why = "door / pane"; breach_tick(b, soldier, t); b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }
         b->brStage = 0;
     }
+    if (!hold && !assisting && !b->openingUntil && !b->brStage && b->wp<b->npts && g_fight[i].state==CS_IDLE)
+        aim=foot_passing_room(i,b,team,pos,aim,t);
     steer_towards(b, soldier, aim);
     if (pool_exit(b, soldier, pos, t)) { b->why = "climbing out of water"; b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }
     if (parachute_tick(i, b, soldier, pos, t)) { b->why = "approaching jump-off point"; b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }   // off a roof / falling
@@ -2077,6 +2170,7 @@ static void route_test_tick(void)
 }
 static void perf_part(int k, LARGE_INTEGER *since);   // core.c
 static int g_shed, g_shedOn = 1;   // overloaded (core.c): each bot thinks every other frame ("shed 0": never)
+#include "field_service.inc"
 #include "live_view.inc"
 
 static void brain_tick(void)
@@ -2121,7 +2215,16 @@ static void brain_tick(void)
         jumptest_bot(i, &g_bot[i]);
         drivetest_bot(i, &g_bot[i]);
         void *s = bot_soldier(H->bots[i]);
-        if (s) strafe_check(i, &g_bot[i], s);
+        if (s) {
+            Bot *bot=g_bot+i;
+            strafe_check(i,bot,s);
+            if(!bot->inVehicle && !bot->enemy && !bot->seatedSince && !bot->doorId && !bot->takingAt &&
+               !bot->brStage && !bot->heliPilot && g_gear[i].kind==GS_NONE && g_fight[i].state==CS_IDLE &&
+               !bot->buttons && fabsf(bot->fwd)<0.1f && view_elevation(s)>0.95f){
+                if(!bot->skySince)bot->skySince=now_ms();
+                if(now_ms()-bot->skySince>4000){bot->pitch=-0.6f*g_pvUp;bot->planAt=0;}
+            }else bot->skySince=0;
+        }
         {   // jitter meter (perf): hard turn or strafe input that flips direction from one frame to the next
             static float pt[MAX_BOTS], ps[MAX_BOTS];
             Bot *bb = &g_bot[i];
@@ -2144,7 +2247,7 @@ static void brain_tick(void)
     reprobe_tick();
     bridge_tick();
     cell_tick();
-    lifts_load(); lifts_link(); oneway_fix(); lifts_watch_humans();
+    lifts_load(); lifts_link(); ladder_load_links(); oneway_fix(); lifts_watch_humans();
     jumptest_frame();
     drivetest_frame();
     // Saves every minute; the map page only every 10 minutes or on "report": together they stall a frame each minute (earlier development code: players rubber-banded)

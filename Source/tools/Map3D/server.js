@@ -374,6 +374,10 @@ const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://localhost'); const map = safeMap(u.searchParams.get('map'));
     try {
         if (u.pathname === '/' || u.pathname === '/index.html') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'index.html')));
+        const replayDir=path.join(REPORT,'replays');
+        if(u.pathname==='/api/replays')return send(res,200,'application/json',JSON.stringify(require('./record').clips(replayDir)));
+        if(u.pathname==='/api/replay')return send(res,200,'application/json',JSON.stringify(require('./record').frames(replayDir,u.searchParams.get('clip')||'')));
+        if(u.pathname==='/route-heights.mjs')return send(res,200,'text/javascript',fs.readFileSync(path.join(__dirname,'route-heights.mjs')));
         if (u.pathname === '/favicon.ico') return send(res, 204, 'image/x-icon', '');
         if (u.pathname === '/api/live' && req.method === 'GET') {
             const now = Date.now();

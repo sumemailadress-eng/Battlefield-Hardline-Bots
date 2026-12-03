@@ -315,7 +315,7 @@ static void routes_tick(void)
 
 // A bot at pos going to target: the saved route that ends (either way round) within 10 m of the target and passes
 // within 10 m of the bot, joined at its nearest point. Copies the rest of it into path; returns the point count.
-static int routes_pick(const float *pos, const float *target, float *path, int maxPts, int *routeOut)
+static int routes_pick_approach(const float *pos, const float *target, float *path, int maxPts, int *routeOut, int exclude, const float *blocked)
 {
     // candidates: the cheapest join per route and direction (getting on + the rest of the route)
     struct { float cost; int r, k, rev; } cand[16];
@@ -323,7 +323,7 @@ static int routes_pick(const float *pos, const float *target, float *path, int m
     int best = -1, bestK = 0, bestRev = 0; float bestCost = 1e9f;
     for (int i = 0; i < g_routeN; i++) {
         SRoute *r = &g_routes[i];
-        if (r->n < 2 || r->fails >= 3) continue;
+        if (i == exclude || r->n < 2 || r->fails >= 3) continue;
         for (int rev = 0; rev < 2; rev++) {
             const float *end = rev ? r->pts[0] : r->pts[r->n - 1];
             if (dist2d(end, target) > 10 || fabsf(end[1] - target[1]) > 3) continue;
@@ -351,7 +351,19 @@ static int routes_pick(const float *pos, const float *target, float *path, int m
         if (m < 0) break;
         SRoute *r = &g_routes[cand[m].r];
         const float *join = r->pts[cand[m].rev ? r->n - 1 - cand[m].k : cand[m].k];
-        if (foot_connector(pos, join))
+        int clear=1;
+        if (blocked) {
+            const float *prev=pos; float length=0;
+            for(int k=cand[m].k;k<r->n && length<24;k++) {
+                const float *next=r->pts[cand[m].rev?r->n-1-k:k];
+                float dx=next[0]-prev[0],dz=next[2]-prev[2],len=dx*dx+dz*dz;
+                float u=len>0.01f?fmaxf(0,fminf(1,((blocked[0]-prev[0])*dx+(blocked[2]-prev[2])*dz)/len)):0;
+                float nearPoint[3]={prev[0]+u*dx,prev[1]+u*(next[1]-prev[1]),prev[2]+u*dz};
+                if(dist2d(blocked,nearPoint)<4 && fabsf(blocked[1]-nearPoint[1])<2.2f){clear=0;break;}
+                length+=sqrtf(len);prev=next;
+            }
+        }
+        if (clear && foot_connector(pos, join))
             { best = cand[m].r; bestK = cand[m].k; bestRev = cand[m].rev; }
         cand[m].r = -1;
     }
@@ -363,6 +375,11 @@ static int routes_pick(const float *pos, const float *target, float *path, int m
     *routeOut = best;
     g_routesUsed++;
     return n;
+}
+
+static int routes_pick(const float *pos,const float *target,float *path,int maxPts,int *routeOut)
+{
+    return routes_pick_approach(pos,target,path,maxPts,routeOut,-1,NULL);
 }
 
 // No saved route close enough to walk onto: the nearest point (within 150 m, the same floor give or take 6 m) of the

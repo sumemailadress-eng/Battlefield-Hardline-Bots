@@ -25,6 +25,18 @@ static Lift g_lifts[MAX_LIFTS];
 static int g_liftN, g_liftsLoaded, g_liftLinked;
 static float g_liftPending[3]; static int g_liftPendingSet;   // editor: first "!lift"
 
+static int ladder_at_lift(const float *p,const float *landing)
+{
+    for(int k=0;k<g_liftN;k++){
+        Lift *l=&g_lifts[k];
+        if(l->b[1]-l->a[1]>=8 && dist2d(p,l->a)<3 && fabsf(p[1]-l->a[1])<2 &&
+           dist2d(landing,l->b)<4 && fabsf(landing[1]-l->b[1])<2)return 1;
+    }
+    return 0;
+}
+
+#include "ladders.inc"
+
 static void lifts_path(char *out, size_t n) { map_path(out, n, "Thugbot_learned", ".lifts"); }
 static void lifts_save(void)
 {
@@ -52,7 +64,7 @@ static void lifts_load(void)
     if (g_liftN) H->log("lifts: %d elevator(s) on %s", g_liftN, g_levelKey);
 }
 static int g_owDone;   // one-way fix done for this level
-static void lifts_level_reset(void) { g_owDone = 0; g_liftsLoaded = 0; g_liftN = 0; g_liftLinked = 0; g_liftPendingSet = 0; memset(g_liftUse, 0, sizeof g_liftUse); }
+static void lifts_level_reset(void) { ladder_reset(); g_owDone = 0; g_liftsLoaded = 0; g_liftN = 0; g_liftLinked = 0; g_liftPendingSet = 0; memset(g_liftUse, 0, sizeof g_liftUse); }
 
 static int lift_floor(const float *p)
 {
@@ -211,6 +223,7 @@ static void lifts_watch_humans(void)
         if (is_bot_player(pl)) continue;
         void *s = bot_soldier(pl);
         if (!s || player_vehicle(pl, NULL)) continue;
+        if (j < 128) { ladder_observe(j,pl,s,t); if (ladder_observing(j)) continue; }
         int k = 0, freeK = -1;
         while (k < 32 && g_liftWatch[k].pl != pl) { if (!g_liftWatch[k].pl && freeK < 0) freeK = k; k++; }
         if (k == 32) { if (freeK < 0) continue; k = freeK; memset(&g_liftWatch[k], 0, sizeof g_liftWatch[k]); g_liftWatch[k].pl = pl; }
@@ -221,16 +234,13 @@ static void lifts_watch_humans(void)
         if (n == LIFT_SAMPLES) { memmove(g_liftWatch[k].p[0], g_liftWatch[k].p[1], sizeof(float) * 3 * (LIFT_SAMPLES - 1)); n--; }
         memcpy(g_liftWatch[k].p[n], p, 12); g_liftWatch[k].n = n + 1;
         // a ride: the oldest sample within 3 m sideways and 8 m+ apart in height from now, the samples in between too.
-        // Ladders: 3 m+ within 2 m sideways, over 2 s or more, no second faster than 5 m (a drop off a ledge is faster).
         for (int o = 0; o < n; o++) {
             const float *q = g_liftWatch[k].p[o];
             float rise = fabsf(p[1] - q[1]);
-            int ladder = rise >= 3 && rise < 8 && dist2d(p, q) <= 2 && n - o >= 2;
-            if ((rise < 8 && !ladder) || dist2d(p, q) > 3) continue;
+            if (rise < 8 || dist2d(p, q) > 3) continue;
             int side = 1;
             for (int m = o; m <= n; m++) {
-                if (dist2d(g_liftWatch[k].p[m], q) > (ladder ? 2 : 3)) side = 0;
-                if (ladder && m > o && fabsf(g_liftWatch[k].p[m][1] - g_liftWatch[k].p[m - 1][1]) > 5) side = 0;
+                if (dist2d(g_liftWatch[k].p[m], q) > 3) side = 0;
             }
             if (!side) continue;
             lift_add(q, p, (char *)pl + OFF_PLAYER_NAME);

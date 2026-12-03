@@ -8,7 +8,7 @@ static unsigned g_learnedFirst;   // plans that took a learned route first (brai
 // route into that one: it counts another use). A bot that is lost - the planner found no route, or it keeps getting
 // stuck at the same spot - follows the learned route that passes near it and takes it closest to where it is going.
 #define MAX_TRAILS 32
-typedef struct Trail { void *player; int n; float pts[BL_ROUTE_PTS][3]; ULONGLONG movedAt; float last[3]; int hasLast; } Trail;
+typedef struct Trail { void *player; int n; float pts[BL_ROUTE_PTS][3]; ULONGLONG movedAt; float last[3]; int hasLast; void *wetSoldier; ULONGLONG wetAt; float wetPos[3]; } Trail;
 static unsigned g_humanVaults, g_humanDoors;
 static Trail g_trails[MAX_TRAILS];
 static unsigned g_humanRoutes, g_humanRoutesUsed;
@@ -100,6 +100,22 @@ static void human_moves(void *pl, const float *a, const float *b)
     }
 }
 
+static void exits_note(const float *p);
+static void observe_human_exit(Trail *tr,void *s,const float *p,ULONGLONG t)
+{
+    if(tr->wetSoldier!=s || player_vehicle(tr->player,NULL) || !g_nav || g_navBuilding){
+        tr->wetSoldier=s;tr->wetAt=0;return;
+    }
+    float a[3]={p[0],p[1]+1.8f,p[2]},z[3]={p[0],p[1]-0.9f,p[2]},h[3],n[3];
+    if(!ray_cast(a,z,h,n))return;
+    if(last_hit_is_water() && fabsf(h[1]-p[1])<1.8f){
+        tr->wetAt=t;memcpy(tr->wetPos,p,12);return;
+    }
+    if(!tr->wetAt || t-tr->wetAt>2000 || dist2d(tr->wetPos,p)>8 ||
+       p[1]-tr->wetPos[1]<0.35f || p[1]-tr->wetPos[1]>3.0f || n[1]<0.65f || fabsf(p[1]-h[1])>0.4f)return;
+    exits_note(h);H->log("human water exit: %s from %.1f %.1f %.1f onto %.1f %.1f %.1f",
+        (char*)tr->player+OFF_PLAYER_NAME,tr->wetPos[0],tr->wetPos[1],tr->wetPos[2],h[0],h[1],h[2]);tr->wetAt=0;
+}
 static void human_routes_tick(void)
 {
     ULONGLONG t = now_ms();
@@ -125,6 +141,7 @@ static void human_routes_tick(void)
         }
         if (!tr) { if (!freeTr) continue; tr = freeTr; memset(tr, 0, sizeof *tr); tr->player = pl; }
         const float *p = soldier_pos(s);
+        observe_human_exit(tr,s,p,t);
         if (tr->hasLast) human_moves(pl, tr->last, p);
         memcpy(tr->last, p, 12); tr->hasLast = 1;
         if (!tr->n) { memcpy(tr->pts[tr->n++], p, 12); tr->movedAt = t; continue; }

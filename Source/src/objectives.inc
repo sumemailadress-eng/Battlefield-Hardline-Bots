@@ -197,7 +197,13 @@ static void flag_vote(int i, int team, int f)
     int old = g_flagVoted[i];
     if (old >= 0 && old < g_cpCount && g_fi[old].attackers[team] > 0) g_fi[old].attackers[team]--;
     g_flagVoted[i] = f;
-    if (f >= 0 && f < g_cpCount) g_fi[f].attackers[team]++;
+    if (f >= 0 && f < g_cpCount) {
+        g_fi[f].attackers[team]++;
+        ULONGLONG now=now_ms();
+        if(now>radioTacticalAfter[team] && now>roundStarted+12000 &&
+           radio_line(g_bot+i,g_fi[f].owner==team?"Moving to defend our flag.":"Moving on the next flag."))
+            radioTacticalAfter[team]=now+35000;
+    }
 }
 
 // Inside the capture area: a new spot within it every few seconds (milling, so a bot doesn't stand in one place).
@@ -304,6 +310,29 @@ static int objective_flags(int i, Bot *b, int team, const float *pos)
     for (int f = 0; f < g_cpCount; f++) if (g_fi[f].ok) { total++; owned += g_fi[f].owner == team; }
     if (!total) return 0;
     if (ordered_flag(b, team, pos, t)) { flag_vote(i,team,b->targetFlag); return 1; }
+
+    // Divert surplus infantry only after this approach has actually stalled.
+    if(!b->inVehicle && !b->takingAt && !b->doorId && !b->openingUntil && !is_defender(b) &&
+       b->targetFlag>=0 && b->targetFlag<g_cpCount && g_fi[b->targetFlag].owner!=team &&
+       !in_area(pos,&g_fi[b->targetFlag],1.0f)){
+        if(b->crowdSample<=b->spawnAt || b->crowdFlag!=b->targetFlag || dist2d(pos,b->crowdAnchor)>4){
+            b->crowdSample=t;b->crowdFlag=b->targetFlag;memcpy(b->crowdAnchor,pos,12);
+        }else if(t-b->crowdSample>11000){
+            int held=0,others=0;
+            for(int j=0;j<H->botCount;j++){
+                Bot *mate=g_bot+j;
+                if(j==i || !mate->alive || mate->inVehicle || !mate->player || mate->targetFlag!=b->targetFlag ||
+                   FIELD(mate->player,OFF_PLAYER_TEAM,int)!=team || fabsf(mate->lastPos[1]-pos[1])>2.2f ||
+                   dist2d(pos,mate->lastPos)>11 || mate->crowdSample<=mate->spawnAt || t-mate->crowdSample<7000)continue;
+                held++;if(j<i)others++;
+            }
+            if(held>=3 && others>=2 && total-owned>=2){
+                b->avoidFlag=b->targetFlag;b->avoidUntil=t+25000;b->targetFlag=-1;b->attackFlag=0;b->attackChooseAt=0;
+                b->planAt=0;b->npts=0;nav_cancel_path(i);radio_line(b,"This approach is crowded. Moving to another flag.");
+            }
+            b->crowdSample=t;
+        }
+    }else b->crowdSample=0;
 
     // Defend: the owned flag under most threat (ties: nearest).
     int takingHere = 0;

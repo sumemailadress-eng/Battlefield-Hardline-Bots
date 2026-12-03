@@ -1,6 +1,14 @@
 ThugBot patch notes
 ===================
 
+Team chat, crew support and match replay
+----------------------------------------
+- Bots call for supplies, answer teammates, announce flag approaches and offer rides in team chat. Occasional public banter follows confirmed kills between opposing bots. BOT CHAT and BOT BANTER are launcher settings. Chat and replay recording use Node.js on the host.
+- Operators can carry the police defibrillator or criminal revive gadget. Ammo cans, first-aid bags and repair tools are selected from the equipped Hardline inventory. Mechanics can get out to repair a stopped crew vehicle and return to their seat.
+- Drivers yield at merges and look for a route around a stationary obstruction. Infantry can pass on a clear floor, try another approach to the same flag or split off a crowded objective. Ladders can be learned from a climb or marked at both ends with !ladder.
+- Helicopter pilots track targets for the pilot gun; the launcher also supports controller navigation.
+- Open Match replay in the 3D editor to follow a bot, scrub a recorded minute or compare drawn road heights with independent passes by three drivers from that round. Rounds record with the editor closed.
+
 Doors and barred partitions
 ---------------------------
 - Infantry use the map's opening prompt for a door pair and can walk to a wired wall switch

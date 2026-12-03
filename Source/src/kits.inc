@@ -71,7 +71,7 @@ static void kits_dump(void)
 }
 
 
-enum { KIT_NONE, KIT_MED, KIT_AMMO, KIT_REPAIR };
+enum { KIT_NONE, KIT_MED, KIT_AMMO, KIT_REPAIR, KIT_REVIVE };
 static int kit_gadget_kind(const char *name)
 {
     const char *base = strrchr(name, '/');
@@ -89,12 +89,13 @@ static int kit_gadget_kind(const char *name)
         !strcmp(key, "ammocrate") || !strcmp(key, "ammosupply") ||
         !strcmp(key, "ammocancop") || !strcmp(key, "ammocancrim") || !strcmp(key, "fuammocan")) return KIT_AMMO;
     if (!strcmp(key, "repairtool") || !strcmp(key, "repairtorch")) return KIT_REPAIR;
+    if (!strcmp(key,"defib") || !strcmp(key,"crrevive") || !strcmp(key,"furevive")) return KIT_REVIVE;
     return KIT_NONE;
 }
 
 static const char *kit_gadget_label(int kind)
 {
-    return kind == KIT_AMMO ? "ammo" : kind == KIT_MED ? "first aid" : "a repair tool";
+    return kind == KIT_AMMO ? "ammo" : kind == KIT_MED ? "first aid" : kind == KIT_REVIVE ? "revive equipment" : "a repair tool";
 }
 
 static void *kit_find_gadget(void *player, int kind, int *slot)
@@ -130,9 +131,9 @@ static BuildUnlocksFn o_buildUnlocks;
 static CallHook g_hookRollCustomization, g_hookBuildUnlocks;
 static __declspec(thread) struct {
     void *player;
-    int gameSlot, cops, allowRepair, picked;
+    int gameSlot, cops, allowRepair, preferRevive, picked;
 } g_roll;
-static int g_kitRollLogged[4];
+static int g_kitRollLogged[5];
 static int kit_roll_enabled(void);
 
 static void *kit_faction_item(void *unlock, int cops, int kind)
@@ -150,6 +151,7 @@ static void *kit_faction_item(void *unlock, int cops, int kind)
         if (kit_gadget_kind(name) != kind) continue;
         for (char *c = name; *c; c++) *c = (char)tolower((unsigned char)*c);
         const char *base = strrchr(name, '/');
+        if (kind == KIT_REVIVE && base && !strcmp(base+1,cops?"u_defib":"u_cr_revive")) return asset;
         if (kind == KIT_MED && base && !strcmp(base + 1, cops ? "u_le_medicbag" : "u_cr_medicbag")) return asset;
         if (kind == KIT_AMMO && base && !strcmp(base + 1, cops ? "u_ammocancop" : "u_ammocancrim")) return asset;
     }
@@ -164,20 +166,22 @@ static void *kit_slot_supply(void *slotOwner, int *kindOut)
     if (!kit_read(slotOwner, &descriptor, sizeof descriptor) || !descriptor ||
         !kit_read(descriptor, &assets, sizeof assets) || !assets ||
         !kit_read((const char *)assets - 4, &count, sizeof count) || count > 128) return NULL;
+    void *fallback = NULL;
     for (unsigned k = 0; k < count; k++) {
         void *asset = NULL;
         char name[128];
         kit_read(&assets[k], &asset, sizeof asset);
         int kind = kit_gadget_kind(kit_asset_name(asset, name, sizeof name));
-        if (!kind || (kind == KIT_REPAIR && !g_roll.allowRepair)) continue;
+        if (!kind || (kind == KIT_REVIVE && !g_roll.preferRevive) || (kind == KIT_REPAIR && !g_roll.allowRepair)) continue;
         const char *base = strrchr(name, '/');
         if (base && !_strnicmp(base + 1, "fu_", 3))
             asset = kit_faction_item(asset, g_roll.cops, kind);
         if (!asset || !((UnlockAvailableFn)(H->image + RVA_UNLOCK_AVAILABLE))(g_roll.player, asset)) continue;
-        *kindOut = kind;
-        return asset;
+        if (g_roll.picked && kind != KIT_REVIVE) continue;
+        if (g_roll.preferRevive && kind == KIT_REVIVE) { *kindOut = kind; return asset; }
+        if (!fallback) { fallback = asset; *kindOut = kind; }
     }
-    return NULL;
+    return fallback;
 }
 
 static void h_buildUnlocks(void *slotOwner, void *vector)
@@ -185,20 +189,20 @@ static void h_buildUnlocks(void *slotOwner, void *vector)
     o_buildUnlocks(slotOwner, vector);
     if (!g_roll.player) return;
     int slot = g_roll.gameSlot++;
-    if (g_roll.picked || (slot != 2 && slot != 5)) return;
+    if ((slot != 2 && slot != 5) || (g_roll.picked && (!g_roll.preferRevive || g_roll.picked == KIT_REVIVE))) return;
 
     __try {
         void ***list = (void ***)vector;
         void **begin = list[0], **end = list[1];
         size_t bytes = (uintptr_t)end - (uintptr_t)begin;
-        if (!begin || (uintptr_t)end < (uintptr_t)begin || bytes % sizeof(void *) ||
+        if (!begin || (uintptr_t)end <= (uintptr_t)begin || bytes % sizeof(void *) ||
             bytes > 128 * sizeof(void *)) return;
         int kind = KIT_NONE;
         void *choice = kit_slot_supply(slotOwner, &kind);
         if (!choice) return;
         begin[0] = choice;
         list[1] = begin + 1;
-        g_roll.picked = 1;
+        g_roll.picked = kind;
         if (g_kitRollLogged[kind]++ < 8)
             H->log("kits: %s can spawn with %s in dynamic gadget %d",
                    (char *)g_roll.player + OFF_PLAYER_NAME, kit_gadget_label(kind), slot == 2 ? 1 : 2);
@@ -223,6 +227,7 @@ static void h_rollCustomization(void *context, void *player, void *kit)
             g_roll.cops = !_strnicmp(base + 1, "cops", 4);
             g_roll.gameSlot = 0;
             g_roll.allowRepair = index % 3 == 0;
+            g_roll.preferRevive = index % 3 == 1;
             g_roll.picked = 0;
         }
     }

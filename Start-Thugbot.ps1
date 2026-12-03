@@ -74,6 +74,11 @@ $text = $text -replace '(?m)^set BOTS=\d+', "set BOTS=$Bots"
 Set-Content $bat $text -NoNewline -Encoding ascii
 Write-Host "Starting the Hardline server with $Bots bots"
 Start-Process -FilePath $bat -WorkingDirectory $server | Out-Null
+$node=Get-Command node -ErrorAction SilentlyContinue
+if ($node) {
+    $recorder=Join-Path $PSScriptRoot 'tools\Map3D\record.js'
+    Start-Process $node.Source -ArgumentList @('"' + $recorder + '" "' + $bat + '"') -WorkingDirectory $server -WindowStyle Hidden | Out-Null
+} else { Write-Host 'Match recording and bot chat require Node.js on the server.' }
 # the chat bridge for the in-game route editor (!wp, !rec, !save ...): hidden, quits when the server is gone
 $chat = Join-Path $PSScriptRoot 'Thugbot-Chat.ps1'
 Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$chat`"", '-Portable', "`"$Portable`"" -WindowStyle Hidden | Out-Null
