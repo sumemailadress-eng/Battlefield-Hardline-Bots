@@ -117,7 +117,7 @@ namespace ThugbotLauncher
             new[]{"Play","BtnBackStart","Card1","Card2","Card3","Card4","BtnStart","BtnJoin"},
             new[]{"Server settings","BtnBotsDn","BtnBotsUp","BtnBotsOn","BtnTixDn","BtnTixUp","BtnVeh"},
             new[]{"Server actions","BtnNext","BtnRound","BtnRestart","BtnStop","BtnBackStop"},
-            new[]{"Rotation","LstRot","BtnPlay","BtnUp","BtnDown","BtnRemove"},
+            new[]{"Rotation","LstRot","BtnPlay","BtnUp","BtnDown","BtnRowMode","BtnRemove"},
             new[]{"Add maps","LstMaps","LstModes","BtnAdd","BtnAllMode","BtnFill"},
             new[]{"Profile","TxtProfUser","TxtProfPass","BtnProfSave"},
             new[]{"Tools","BtnLearned","Btn3D","BtnClassic"}
@@ -132,6 +132,7 @@ namespace ThugbotLauncher
         Control current;
         ListBox list;
         int cursor;
+        int originalMode;
         bool activeAction;
         public bool Activating { get { return activeAction; } }
 
@@ -145,6 +146,8 @@ namespace ThugbotLauncher
         }
         void Clear()
         {
+            var modes = current as ComboBox;
+            if (modes != null) modes.IsDropDownOpen = false;
             if (outline != null) layer.Remove(outline);
             outline = null; current = null; list = null;
             hint.Visibility = Visibility.Collapsed;
@@ -236,6 +239,15 @@ namespace ThugbotLauncher
                 else Select(groups[0][0], labels[0]);
                 return;
             }
+            var modes = current as ComboBox;
+            if (modes != null && modes.IsDropDownOpen)
+            {
+                if (key == PadKey.Up || key == PadKey.Down)
+                    modes.SelectedIndex = Wrap(modes.SelectedIndex + (key == PadKey.Up ? -1 : 1), modes.Items.Count);
+                if (key == PadKey.Back) modes.SelectedIndex = originalMode;
+                if (key == PadKey.Accept || key == PadKey.Back) modes.IsDropDownOpen = false;
+                return;
+            }
             int i = groups[g].IndexOf(current);
             if (list != null && list.Items.Count > 0)
             {
@@ -276,6 +288,11 @@ namespace ThugbotLauncher
                         Select(join,labels[g]);
                 }
                 else if (picker!=null && picker.Items.Count>0) { list=picker; cursor=Math.Max(0,picker.SelectedIndex); MarkItem(); }
+                else if (modes != null && modes.Items.Count > 0)
+                {
+                    originalMode = modes.SelectedIndex;
+                    modes.IsDropDownOpen = true;
+                }
                 else if (current is TextBox || current is PasswordBox) PadDialogs.Edit(window,current);
                 return;
             }

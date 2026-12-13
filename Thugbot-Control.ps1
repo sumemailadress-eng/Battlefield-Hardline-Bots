@@ -5,6 +5,7 @@
 # games running on the local network (every BF-Portable host's server-list API on this PC's /24 subnets).
 param([string]$Portable = '')   # (empty: from Thugbot-Paths.ini)
 . (Join-Path $PSScriptRoot 'Thugbot-Paths.ps1')
+. (Join-Path $PSScriptRoot 'tools\HardlineMaps.ps1')
 $cfg = Get-ThugbotConfig -Quiet
 if (-not $Portable) { $Portable = $cfg.Portable }
 $ErrorActionPreference = 'Stop'
@@ -13,7 +14,9 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 $server = if ($cfg.Server) { $cfg.Server } else { Join-Path $Portable 'Battlefield_BFH_Server' }
 $launcher = Join-Path $server '!StartServer-Bots.bat'
-$batText = if (Test-Path $launcher) { Get-Content $launcher -Raw } else { '' }
+$stock = Join-Path $server '!StartServer.bat'
+$batText = if (Test-Path $launcher) { Get-Content $launcher -Raw } elseif (Test-Path $stock) { Get-Content $stock -Raw } else { '' }
+$gamePort = if ($batText -match '(?m)^set GAMEPORT=(\d+)') { [int]$Matches[1] } else { 25200 }
 $rconPort = if ($batText -match '(?m)^set REMOTEADMINPORT=(\d+)') { [int]$Matches[1] } else { 47600 }
 $rconPass = if ($batText -match '(?m)^set ADMINPASSWORD=(\S+)') { $Matches[1] } else { '' }
 $botsNow = if ($batText -match '(?m)^set BOTS=(\d+)') { [int]$Matches[1] } else { 32 }
@@ -43,50 +46,33 @@ function Read-Packet($stream) {
 }
 # Runs RCON commands (each a word array); returns one word array per command, or $null when the server isn't reachable.
 function Invoke-Rcon([object[]]$commands) {
+    $c = New-Object Net.Sockets.TcpClient
     try {
-        $c = New-Object Net.Sockets.TcpClient
         $iar = $c.BeginConnect('127.0.0.1', $rconPort, $null, $null)
-        if (-not $iar.AsyncWaitHandle.WaitOne(800)) { $c.Close(); return $null }
+        if (-not $iar.AsyncWaitHandle.WaitOne(800)) { return $null }
         $c.EndConnect($iar); $s = $c.GetStream(); $s.ReadTimeout = 5000; $seq = 1
-        if ($rconPass) { Send-Packet $s $seq @('login.plainText', $rconPass); $seq++; Read-Packet $s | Out-Null }
+        if ($rconPass) {
+            Send-Packet $s $seq @('login.plainText', $rconPass); $seq++
+            $login = Read-Packet $s
+            if ($login[0] -ne 'OK') { return , @(, $login) }
+        }
         $out = @()
         foreach ($cmd in $commands) { Send-Packet $s $seq ([string[]]$cmd); $seq++; $out += ,(Read-Packet $s) }
-        $c.Close()
-        return ,$out
-    } catch { return $null }
+        return , $out
+    } catch { return $null } finally { $c.Dispose() }
 }
 
 # ---- maps and modes ----
-$mapNames = [ordered]@{
-    'mp_bank' = 'Bank Job'; 'mp_bloodout' = 'The Block'; 'mp_desert05' = 'Dust Bowl'; 'mp_downtown' = 'Downtown'
-    'mp_eastside' = 'Derailed'; 'mp_glades' = 'Everglades'; 'mp_growhouse' = 'Growhouse'; 'mp_hills' = 'Hollywood Heights'
-    'mp_offshore' = 'Riptide'; 'xp1_mallcops' = 'Black Friday'; 'xp1_nights' = 'Code Blue'; 'xp1_projects' = 'The Beat'
-    'xp1_sawmill' = 'Backwoods'; 'xp2_museum02' = 'Museum'; 'xp2_precinct7' = 'Precinct 7'; 'xp4_alcatraz' = 'Alcatraz'
-    'xp4_chinatown' = 'Chinatown'; 'xp4_cemetery' = 'Cemetery'
-}
-$modeNames = [ordered]@{
-    'TWL0' = @('TurfWarLarge0', 'Conquest Large'); 'TWS0' = @('TurfWarSmall0', 'Conquest Small'); 'TDM0' = @('TeamDeathMatch0', 'Team Deathmatch')
-    'HST0' = @('Heist0', 'Heist'); 'BM0' = @('BloodMoney0', 'Blood Money'); 'HOT0' = @('Hotwire0', 'Hotwire'); 'HIT0' = @('Hit0', 'Crosshair')
-    'HOS0' = @('Hostage0', 'Rescue'); 'CG0' = @('CashGrab0', 'Bounty Hunter'); 'SQH0' = @('SquadHeist0', 'Squad Heist'); 'CTF0' = @('CaptureTheFlag0', 'Capture the Flag')
-}
-$botModes = @('TurfWarLarge0', 'TurfWarSmall0', 'TeamDeathMatch0')   # what the bots play properly today
-function Map-Label($code) { $n = $mapNames[$code.ToLower()]; if ($n) { "$n ($code)" } else { $code } }
-function Mode-Label($full) { foreach ($k in $modeNames.Keys) { if ($modeNames[$k][0] -eq $full) { return $modeNames[$k][1] } }; $full }
+$botModes = @('TurfWarLarge0', 'TurfWarSmall0', 'TeamDeathMatch0')
+function Map-Label($code) { $n = $mapNames[([string]$code).ToLowerInvariant()]; if ($n) { "$n ($code)" } else { $code } }
+function Mode-Label($full) { foreach ($m in $hardlineModes.Values) { if ($m[0] -eq $full) { return $m[1] } }; $full }
 
-# Map -> its modes (full names). From the server when it runs, else every map with the bot-friendly modes.
 $available = [ordered]@{}
+$catalogOnline = $false
 function Load-Available {
     $r = Invoke-Rcon @(, @('mapList.availableMaps', 'perMap'))
-    $available.Clear()
-    if ($r -and $r[0][0] -eq 'OK') {
-        $w = $r[0]; $cur = $null
-        for ($i = 1; $i -lt $w.Count; $i++) {
-            $x = $w[$i]
-            if ($modeNames.Contains($x)) { if ($cur) { $available[$cur] += , $modeNames[$x][0] } }
-            else { $cur = $x; $available[$cur] = @() }
-        }
-    }
-    if ($available.Count -eq 0) { foreach ($m in $mapNames.Keys) { $available[$m] = $botModes } }
+    $script:catalogOnline = [bool]($r -and $r[0][0] -eq 'OK')
+    $script:available = Get-HardlineMaps $server $(if ($r) { $r[0] })
 }
 
 # ---- window ----
@@ -150,29 +136,42 @@ $rotation = @()
 function Refresh-Status {
     $r = Invoke-Rcon @(, @('serverInfo'), , @('mapList.list'), , @('mapList.getMapIndices'))
     if (-not $r) {
-        $running = [bool](Get-Process bfh_server_Final -ErrorAction SilentlyContinue)
+        $script:catalogOnline = $false
+        $running = [bool](Find-ControlServer)
         $status.Text = if ($running) { 'Server starting (not answering RCON yet)...' } else { 'Server is not running. Press Start server.' }
         $status.ForeColor = [Drawing.Color]::DarkOrange
         return
     }
     $si = $r[0]
+    if ($si[0] -ne 'OK') { $status.Text = "RCON error: $($si[0])"; return }
+    if (-not $script:catalogOnline) { Fill-Maps }
     $status.ForeColor = [Drawing.Color]::SeaGreen
     $status.Text = "Running: $(Map-Label $si[5]), $(Mode-Label $si[4]) - $($si[2]) of $($si[3]) players - round $([int]$si[6] + 1) of $($si[7])"
-    $ml = $r[1]; $n = [int]$ml[1]; $per = [int]$ml[2]; $script:rotation = @()
+    try { $script:rotation = ConvertFrom-HardlineRotation $r[1] } catch { Say $_.Exception.Message; return }
+    $n = $script:rotation.Count
     $idx = $r[2]; $cur = if ($idx.Count -gt 1) { [int]$idx[1] } else { -1 }; $next = if ($idx.Count -gt 2) { [int]$idx[2] } else { -1 }
     $sel = $lstRot.SelectedIndex; $lstRot.Items.Clear()
     for ($i = 0; $i -lt $n; $i++) {
-        $m = $ml[3 + $i * $per]; $mode = $ml[4 + $i * $per]; $script:rotation += , @($m, $mode)
+        $m = $script:rotation[$i][0]; $mode = $script:rotation[$i][1]
         $tag = if ($i -eq $cur) { '  << now' } elseif ($i -eq $next) { '  << next' } else { '' }
         [void]$lstRot.Items.Add("$(Map-Label $m) - $(Mode-Label $mode)$tag")
     }
     if ($sel -ge 0 -and $sel -lt $lstRot.Items.Count) { $lstRot.SelectedIndex = $sel }
 }
 function Fill-Maps {
+    $selected = Selected-Map
+    $mode = Selected-Mode
     Load-Available
     $lstMaps.Items.Clear()
+    $cmbMode.Items.Clear()
     foreach ($m in $available.Keys) { [void]$lstMaps.Items.Add((Map-Label $m)) }
-    $i = [array]::IndexOf(@($available.Keys), 'mp_hills'); if ($i -ge 0) { $lstMaps.SelectedIndex = $i }
+    $i = [array]::IndexOf(@($available.Keys), $selected)
+    if ($i -lt 0) { $i = [array]::IndexOf(@($available.Keys), 'mp_hills') }
+    if ($lstMaps.Items.Count) { $lstMaps.SelectedIndex = [Math]::Max(0, $i) }
+    if ($mode -and $selected -eq (Selected-Map)) {
+        $j = [array]::IndexOf($script:modeList, $mode)
+        if ($j -ge 0) { $cmbMode.SelectedIndex = $j }
+    }
 }
 function Selected-Map { if ($lstMaps.SelectedIndex -lt 0) { return $null }; @($available.Keys)[$lstMaps.SelectedIndex] }
 function Selected-Mode { if ($cmbMode.SelectedIndex -lt 0) { return $null }; $script:modeList[$cmbMode.SelectedIndex] }
@@ -227,13 +226,23 @@ function Start-Server {
     $ps = Join-Path $PSScriptRoot 'Start-Thugbot.ps1'
     Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps`"", '-Bots', "$bots" -WindowStyle Minimized | Out-Null
 }
-function Stop-Server {
-    $r = Invoke-Rcon @(, @('admin.shutDown'))
-    $deadline = (Get-Date).AddSeconds(20)
-    while ((Get-Process bfh_server_Final -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
-    Get-Process bfh_server_Final -ErrorAction SilentlyContinue | Stop-Process -Force
+function Find-ControlServer {
+    Get-CimInstance Win32_Process -Filter "Name='bfh_server_Final.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match "(?i)(?:^|\s)-GamePort\s+""?$gamePort(?:\D|$)" } |
+        Select-Object -First 1
 }
-$btnStart.Add_Click({ if (Get-Process bfh_server_Final -ErrorAction SilentlyContinue) { Say 'The server is already running (use Restart to change the bot count).'; return }; Start-Server })
+function Stop-Server {
+    $process = Find-ControlServer
+    if (-not $process) { return }
+    Invoke-Rcon @(, @('admin.shutDown')) | Out-Null
+    Wait-Process -Id $process.ProcessId -Timeout 15 -ErrorAction SilentlyContinue
+    $current = Find-ControlServer
+    if ($current -and $current.ProcessId -eq $process.ProcessId) {
+        Stop-Process -Id $process.ProcessId -Force
+        Wait-Process -Id $process.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
+    }
+}
+$btnStart.Add_Click({ if (Find-ControlServer) { Say 'The server is already running. Use Restart to apply a new bot count.'; return }; Start-Server })
 $btnStop.Add_Click({ Say 'Stopping the server...'; $f.Refresh(); Stop-Server; Say 'Server stopped.'; Refresh-Status })
 $btnRestart.Add_Click({ Say 'Restarting...'; $f.Refresh(); Stop-Server; Start-Sleep 2; Start-Server })
 $btnMap.Add_Click({
@@ -383,7 +392,7 @@ function Scan-Tick {
 }
 $btnScan.Add_Click({
     if ($scan.on) { $scan.on = $false; $btnScan.Text = 'Scan all maps'; Say 'Map scan stopped.'; return }
-    Load-Available
+    Fill-Maps
     $q = @()
     foreach ($m in $available.Keys) {
         $modes = @($available[$m])

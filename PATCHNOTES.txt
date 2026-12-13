@@ -1,6 +1,12 @@
 ThugBot patch notes
 ===================
 
+Launcher and legacy controls
+----------------------------
+- Both launchers read the installed multiplayer map catalog independently of the rotation.
+- The graphical launcher applies live rotation edits, switches directly to a selected map and uses a compact mode picker to leave room for more maps.
+- Bot count changes take effect at server start. The graphical launcher shows the last startup count and labels the restart button when the count has changed.
+
 Team chat, crew support and match replay
 ----------------------------------------
 - Bots call for supplies, answer teammates, announce flag approaches and offer rides in team chat. Occasional public banter follows confirmed kills between opposing bots. BOT CHAT and BOT BANTER are launcher settings. Chat and replay recording use Node.js on the host.

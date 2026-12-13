@@ -8,6 +8,7 @@
 param([string]$Portable = '')
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'Thugbot-Paths.ps1')
+. (Join-Path $PSScriptRoot 'tools\HardlineMaps.ps1')
 $cfg = Get-ThugbotConfig -Quiet
 if (-not $Portable) { $Portable = $cfg.Portable }
 $server = if ($cfg.Server) { $cfg.Server } else { Join-Path $Portable 'Battlefield_BFH_Server' }
@@ -32,25 +33,10 @@ function Save-Settings {
 }
 
 # ---------------------------------------------------------------- maps and modes
-$mapNames = [ordered]@{
-    'mp_bank' = 'Bank Job'; 'mp_bloodout' = 'The Block'; 'mp_desert05' = 'Dust Bowl'; 'mp_downtown' = 'Downtown'
-    'mp_eastside' = 'Derailed'; 'mp_glades' = 'Everglades'; 'mp_growhouse' = 'Growhouse'; 'mp_hills' = 'Hollywood Heights'
-    'mp_offshore' = 'Riptide'; 'xp1_mallcops' = 'Black Friday'; 'xp1_nights' = 'Code Blue'; 'xp1_projects' = 'The Beat'
-    'xp1_sawmill' = 'Backwoods'; 'xp2_museum02' = 'Museum'; 'xp2_precinct7' = 'Precinct 7'; 'xp2_coastal' = 'Break Pointe'
-    'xp2_cargoship' = 'The Docks'; 'xp25_bank' = 'Bank Job (xp25)'; 'xp25_sawmill' = 'Backwoods (xp25)'; 'xp3_border' = 'Double Cross'
-    'xp3_cistern02' = 'Diversion'; 'xp3_highway' = 'Pacific Highway'; 'xp3_traindodge' = 'Train Dodge'; 'xp4_alcatraz' = 'Alcatraz'
-    'xp4_cemetery' = 'Cemetery'; 'xp4_chinatown' = 'Chinatown'; 'xp4_snowcrash' = 'Snowcrash'
-}
-# the codes as BF-Portable's map lists spell them
-$mapCodes = @('mp_bank', 'mp_bloodout', 'mp_desert05', 'mp_downtown', 'mp_eastside', 'mp_glades', 'mp_growhouse', 'mp_hills', 'mp_offshore',
-    'xp1_mallcops', 'xp1_nights', 'xp1_projects', 'xp1_sawmill', 'xp2_museum02', 'xp2_precinct7', 'xp2_coastal', 'xp2_cargoship',
-    'xp25_bank', 'xp25_sawmill', 'xp3_border', 'xp3_cistern02', 'xp3_highway', 'xp3_traindodge', 'xp4_alcatraz', 'xp4_cemetery', 'xp4_chinatown', 'xp4_snowcrash')
-# code, name, bots play it (1) or just hunt (0)
-$modes = @(
-    @('TurfWarLarge0', 'Conquest Large', 1), @('TurfWarSmall0', 'Conquest Small', 1), @('TeamDeathMatch0', 'Team Deathmatch', 1),
-    @('Heist0', 'Heist', 0), @('BloodMoney0', 'Blood Money', 0), @('Hotwire0', 'Hotwire', 0), @('Hit0', 'Crosshair', 0),
-    @('Hostage0', 'Rescue', 0), @('CashGrab0', 'Bounty Hunter', 0), @('SquadHeist0', 'Squad Heist', 0), @('CaptureTheFlag0', 'Capture the Flag', 0)
-)
+$installedMaps = Get-HardlineMaps $server
+$mapCodes = @($installedMaps.Keys)
+$botModes = @('TurfWarLarge0', 'TurfWarSmall0', 'TeamDeathMatch0')
+$modes = @(foreach ($mode in $hardlineModes.Values) { , @($mode[0], $mode[1], ($botModes -contains $mode[0])) })
 # Hardline map pictures (see Get-Thumb below)
 $thumbFiles = @{}
 foreach ($dir in @((Join-Path $xampp 'htdocs\bfh\img\maps'))) {
@@ -83,7 +69,10 @@ foreach ($n in 1..4) {
         RconPort = $(if ($b.REMOTEADMINPORT) { [int]$b.REMOTEADMINPORT } else { 47599 + $n })
         Pass = $b.ADMINPASSWORD; Login = $(if ($b.LOGIN) { $b.LOGIN } else { "bfh_$n" })
         MapList = Join-Path $inst 'Admin\MapList.txt'
-        State = 'off'; Info = $null; Pid = 0; PicMap = ''
+        StartupMapList = Join-Path $inst 'Admin\MapList.txt'
+        StartupRcon = $(if ($b.REMOTEADMINPORT) { [int]$b.REMOTEADMINPORT } else { 47599 + $n })
+        StartupPass = $b.ADMINPASSWORD
+        State = 'off'; Info = $null; Pid = 0; PicMap = ''; SpawnBots = 0
     }
 }
 
@@ -112,17 +101,20 @@ function Read-Packet($stream) {
 }
 # one word array per command, or $null when that server doesn't answer
 function Invoke-Rcon($s, [object[]]$commands) {
+    $c = New-Object Net.Sockets.TcpClient
     try {
-        $c = New-Object Net.Sockets.TcpClient
         $iar = $c.BeginConnect('127.0.0.1', $s.RconPort, $null, $null)
-        if (-not $iar.AsyncWaitHandle.WaitOne(600)) { $c.Close(); return $null }
+        if (-not $iar.AsyncWaitHandle.WaitOne(600)) { return $null }
         $c.EndConnect($iar); $st = $c.GetStream(); $st.ReadTimeout = 4000; $seq = 1
-        if ($s.Pass) { Send-Packet $st $seq @('login.plainText', $s.Pass); $seq++; Read-Packet $st | Out-Null }
+        if ($s.Pass) {
+            Send-Packet $st $seq @('login.plainText', $s.Pass); $seq++
+            $login = Read-Packet $st
+            if ($login[0] -ne 'OK') { return , @(, $login) }
+        }
         $out = @()
         foreach ($cmd in $commands) { Send-Packet $st $seq ([string[]]$cmd); $seq++; $out += , (Read-Packet $st) }
-        $c.Close()
         return , $out
-    } catch { return $null }
+    } catch { return $null } finally { $c.Dispose() }
 }
 
 # ---------------------------------------------------------------- processes
@@ -455,7 +447,7 @@ $xamlText = @'
             <TextBlock x:Name="SelPorts" Text="" FontFamily="Consolas" FontSize="11" Foreground="#8E857B" Margin="0,2,0,8"/>
             <TextBlock x:Name="SelStatus" Text="OFFLINE" FontFamily="Consolas" FontSize="13" Foreground="#8E857B" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-            <TextBlock Text="BOTS" Style="{StaticResource H}"/>
+            <TextBlock x:Name="BotsCaption" Text="BOTS ON START" Style="{StaticResource H}" FontSize="13"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
               <Button x:Name="BtnBotsDn" Style="{StaticResource Btn}" Content="-" Width="34" Padding="0,4"/>
               <Border BorderBrush="#38322C" BorderThickness="1" Width="64" Height="32" Margin="0,0,8,8" Background="#0E0E10">
@@ -534,12 +526,13 @@ $xamlText = @'
             <ListBox x:Name="LstRot" Grid.Row="1" FontFamily="Consolas" FontSize="13"/>
             <StackPanel Grid.Row="2" Margin="0,10,0,0">
               <WrapPanel>
-                <Button x:Name="BtnPlay" Style="{StaticResource OBtn}" Content="PLAY THIS FIRST / NOW"/>
+                <Button x:Name="BtnPlay" Style="{StaticResource OBtn}" Content="PLAY SELECTED NOW"/>
                 <Button x:Name="BtnUp" Style="{StaticResource Btn}" Content="UP" Width="54"/>
                 <Button x:Name="BtnDown" Style="{StaticResource Btn}" Content="DOWN" Width="64"/>
+                <Button x:Name="BtnRowMode" Style="{StaticResource Btn}" Content="CHANGE MODE" ToolTip="Set the selected rotation entry to the mode chosen on the right"/>
                 <Button x:Name="BtnRemove" Style="{StaticResource Btn}" Content="REMOVE"/>
               </WrapPanel>
-              <TextBlock Text="The server starts on the first map in this list. Changes save straight to this server's MapList.txt." FontSize="11" Foreground="#8E857B" TextWrapping="Wrap"/>
+              <TextBlock Text="Rotation changes apply to the running server and save for the next start." FontSize="11" Foreground="#8E857B" TextWrapping="Wrap"/>
             </StackPanel>
           </Grid>
         </Border>
@@ -547,18 +540,21 @@ $xamlText = @'
         <!-- add maps -->
         <Border Grid.Column="2" Background="#141416" BorderBrush="#38322C" BorderThickness="1" Padding="16,12">
           <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <TextBlock Text="ADD MAPS" Style="{StaticResource H}"/>
             <ListBox x:Name="LstMaps" Grid.Row="1" FontSize="13" SelectionMode="Extended"/>
-            <TextBlock Grid.Row="2" Text="MODE   (&#9733; = bots play the objective)" Style="{StaticResource H}" Margin="0,10,0,6" FontSize="14"/>
-            <ListBox x:Name="LstModes" Grid.Row="3" ItemContainerStyle="{StaticResource Chip}" Background="Transparent" BorderThickness="0" FontSize="12" MaxHeight="150">
-              <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
-            </ListBox>
-            <WrapPanel Grid.Row="4" Margin="0,8,0,0">
-              <Button x:Name="BtnAdd" Style="{StaticResource OBtn}" Content="ADD SELECTED"/>
-              <Button x:Name="BtnAllMode" Style="{StaticResource Btn}" Content="WHOLE LIST TO MODE"/>
-              <Button x:Name="BtnFill" Style="{StaticResource Btn}" Content="ALL MAPS IN MODE"/>
-            </WrapPanel>
+            <DockPanel Grid.Row="2" Margin="0,8,0,0">
+              <TextBlock Text="MODE" Style="{StaticResource H}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox x:Name="LstModes" Height="30" FontSize="13"
+                        AutomationProperties.Name="Game mode" ToolTip="A star marks modes where bots play the objective"/>
+            </DockPanel>
+            <UniformGrid Grid.Row="3" Columns="3" Margin="0,8,0,0">
+              <Button x:Name="BtnAdd" Style="{StaticResource OBtn}" Content="ADD SELECTED" FontSize="12" Padding="2,6" Margin="0,0,4,0"/>
+              <Button x:Name="BtnAllMode" Style="{StaticResource Btn}" Content="SET LIST MODE" FontSize="12" Padding="2,6" Margin="0,0,4,0"
+                      ToolTip="Set supported entries in the rotation to this mode"/>
+              <Button x:Name="BtnFill" Style="{StaticResource Btn}" Content="FILL ROTATION" FontSize="12" Padding="2,6" Margin="0"
+                      ToolTip="Replace the rotation with installed maps that support this mode"/>
+            </UniformGrid>
           </Grid>
         </Border>
       </Grid>
@@ -632,8 +628,8 @@ try { $win = [Windows.Markup.XamlReader]::Parse($xamlText) } catch { Write-Host 
 function Find-Ctl([string]$name) { $win.FindName($name) }
 $ui = @{}
 foreach ($nm in 'GlowR', 'GlowB', 'LightR', 'LightW', 'LightB', 'TitleBox', 'TitleO', 'TitleB', 'TitleW', 'Slice1', 'Slice2', 'Sub', 'BtnBackStart', 'BtnBackStop', 'DotMysql', 'TxtMysql', 'DotWeb', 'TxtWeb', 'DotRedir', 'TxtRedir', 'DotEmu', 'TxtEmu',
-    'SelTitle', 'SelMap', 'SelImg', 'SelName', 'SelPorts', 'SelStatus', 'BtnBotsDn', 'BtnBotsUp', 'TxtBots', 'BtnTixDn', 'BtnTixUp', 'TxtTix', 'ChkTicketUnranked', 'TicketScale','BtnBotsOn', 'BtnStart', 'BtnStop', 'BtnRestart', 'BtnRound', 'BtnNext', 'BtnVeh', 'BtnDiff', 'BtnAimLearn', 'BtnAimMax', 'BtnVehDmg', 'BtnBotChat', 'BtnBanter',
-    'TxtProfUser', 'TxtProfPass', 'BtnProfSave', 'TxtProfState', 'BtnLearned', 'Btn3D', 'BtnClassic', 'BtnCheckUpd', 'BtnUpdate', 'RotCount', 'RotTitle', 'LstRot', 'BtnPlay', 'BtnUp', 'BtnDown', 'BtnRemove', 'LstMaps', 'LstModes',
+    'SelTitle', 'SelMap', 'SelImg', 'SelName', 'SelPorts', 'SelStatus', 'BtnBotsDn', 'BtnBotsUp', 'TxtBots', 'BotsCaption', 'BtnTixDn', 'BtnTixUp', 'TxtTix', 'ChkTicketUnranked', 'TicketScale','BtnBotsOn', 'BtnStart', 'BtnStop', 'BtnRestart', 'BtnRound', 'BtnNext', 'BtnVeh', 'BtnDiff', 'BtnAimLearn', 'BtnAimMax', 'BtnVehDmg', 'BtnBotChat', 'BtnBanter',
+    'TxtProfUser', 'TxtProfPass', 'BtnProfSave', 'TxtProfState', 'BtnLearned', 'Btn3D', 'BtnClassic', 'BtnCheckUpd', 'BtnUpdate', 'RotCount', 'RotTitle', 'LstRot', 'BtnPlay', 'BtnUp', 'BtnDown', 'BtnRowMode', 'BtnRemove', 'LstMaps', 'LstModes',
     'BtnGitHub', 'BtnAdd', 'BtnAllMode', 'BtnFill', 'Log', 'TabServers', 'TabMaps', 'PageServers', 'PageMaps', 'BtnShow3D', 'LstReports', 'BtnMapReload', 'BtnMapBrowser', 'WebHost', 'WebMsg') { $ui[$nm] = Find-Ctl $nm }
 foreach ($n in 1..4) { foreach ($p in 'Card', 'CardImg', 'CardState', 'CardName', 'CardMap', 'CardPlayers', 'CardJoin') { $ui["$p$n"] = Find-Ctl "$p$n" } }
 
@@ -659,10 +655,10 @@ function Get-Thumb($code) {
     return $img
 }
 # a list row: the map's picture, then the text
-function Map-Item($code, [string]$text) {
+function Map-Item($code, [string]$text, [int]$height = 36) {
     $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = [Windows.Controls.Orientation]::Horizontal
     $b = New-Object Windows.Controls.Border
-    $b.Width = 76; $b.Height = 36; $b.Margin = [Windows.Thickness]::new(0, 2, 10, 2); $b.BorderThickness = [Windows.Thickness]::new(0, 0, 0, 2)
+    $b.Width = if ($height -eq 36) { 76 } else { 54 }; $b.Height = $height; $b.Margin = [Windows.Thickness]::new(0, 2, 10, 2); $b.BorderThickness = [Windows.Thickness]::new(0, 0, 0, 2)
     $b.BorderBrush = $cWhite; $b.Background = $cDark
     $t = Get-Thumb $code
     if ($t) { $im = New-Object Windows.Controls.Image; $im.Source = $t; $im.Stretch = [Windows.Media.Stretch]::UniformToFill; $im.ClipToBounds = $true; $b.Child = $im }
@@ -763,13 +759,58 @@ function Read-Rows($s) {
     foreach ($l in Get-Content $s.MapList) { $p = $l.Trim() -split '\s+'; if ($p.Count -ge 2 -and $p[0]) { $rows += , @($p[0], $p[1], $(if ($p.Count -ge 3) { $p[2] } else { '1' })) } }
     return , $rows
 }
+function Get-RotationKey($rows) {
+    ($rows | ForEach-Object { $_ -join ' ' }) -join '|'
+}
+function Read-Rotation($s) {
+    if ($s.State -eq 'starting') { throw "Server $($s.N) is still starting." }
+    if ($s.State -ne 'live') { return , (Read-Rows $s) }
+    $reply = Invoke-Rcon $s @(, @('mapList.list'))
+    if (-not $reply) { throw "Server $($s.N) did not answer the rotation request." }
+    return , (ConvertFrom-HardlineRotation $reply[0])
+}
+function Write-MapFile([string]$path, [byte[]]$contents) {
+    $dir = Split-Path -Parent $path
+    [void][IO.Directory]::CreateDirectory($dir)
+    $temp = Join-Path $dir ('Thugbot-MapList-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::WriteAllBytes($temp, $contents)
+        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, [NullString]::Value) }
+        else { [IO.File]::Move($temp, $path) }
+    } finally { [IO.File]::Delete($temp) }
+}
 function Write-Rows($s, $rows) {
-    $dir = Split-Path $s.MapList
-    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
-    $lines = @(foreach ($r in $rows) { "$($r[0]) $($r[1]) $($r[2])" })
-    [IO.File]::WriteAllLines($s.MapList, [string[]]$lines)
-    # a running server reads the file again (BF-Portable: mapList.add / remove bursts lost maps - the file is the safe way)
-    if ($s.State -eq 'live') { Invoke-Rcon $s @(, @('mapList.load')) | Out-Null }
+    if (-not $rows.Count) { throw 'A server needs at least one map.' }
+    $old = if (Test-Path -LiteralPath $s.MapList) { , [IO.File]::ReadAllBytes($s.MapList) }
+    $lines = @(foreach ($r in $rows) { $r -join ' ' })
+    $nl = [Environment]::NewLine
+    Write-MapFile $s.MapList ([Text.Encoding]::ASCII.GetBytes(($lines -join $nl) + $nl))
+    if ($s.State -ne 'live') { return }
+
+    try {
+        $reload = Invoke-Rcon $s @(, @('mapList.load'))
+        if (-not $reload -or $reload[0][0] -ne 'OK') { throw "Server $($s.N) rejected the rotation reload." }
+        if ((Get-RotationKey (Read-Rotation $s)) -ne (Get-RotationKey $rows)) {
+            throw "Server $($s.N) did not accept every map and mode."
+        }
+    } catch {
+        if ($null -ne $old) { Write-MapFile $s.MapList $old } else { [IO.File]::Delete($s.MapList) }
+        Invoke-Rcon $s @(, @('mapList.load')) | Out-Null
+        throw
+    }
+
+    # Hardline resets rotation indices on load. Queue the entry after the map actually in play.
+    $info = Invoke-Rcon $s @(, @('serverInfo'))
+    if ($info -and $info[0][0] -eq 'OK') {
+        for ($i = 0; $i -lt $rows.Count; $i++) {
+            if ($rows[$i][0] -eq $info[0][5] -and $rows[$i][1] -eq $info[0][4]) {
+                $next = ($i + 1) % $rows.Count
+                $queued = Invoke-Rcon $s @(, @('mapList.setNextMapIndex', "$next"))
+                if (-not $queued -or $queued[0][0] -ne 'OK') { Say 'Rotation saved. The server did not confirm the next map.' }
+                break
+            }
+        }
+    }
 }
 
 function Refresh-Servers {
@@ -778,7 +819,20 @@ function Refresh-Servers {
         $s = $srv[$n]
         $s.Pid = Find-ServerPid $s $procs
         $s.Info = $null
+        $s.SpawnBots = 0
+        $s.MapList = $s.StartupMapList
+        $s.RconPort = $s.StartupRcon
+        $s.Pass = $s.StartupPass
         if ($s.Pid) {
+            $process = $procs | Where-Object ProcessId -eq $s.Pid | Select-Object -First 1
+            $line = $process.CommandLine
+            if ($line -match '(?i)(?:^|\s)-PseudoPlayer\.SpawnCount\s+"?(\d+)') { $s.SpawnBots = [int]$Matches[1] }
+            if ($line -match '(?i)(?:^|\s)-RemoteAdminPort\s+"?(\d+)') { $s.RconPort = [int]$Matches[1] }
+            if ($line -match '(?i)(?:^|\s)\+admin\.password\s+(?:"([^"]*)"|(\S+))') { $s.Pass = "$($Matches[1])$($Matches[2])" }
+            if ($line -match '(?i)(?:^|\s)-serverInstancePath\s+(?:"([^"]+)"|(\S+))') {
+                $instance = "$($Matches[1])$($Matches[2])"
+                if ([IO.Path]::IsPathRooted($instance)) { $s.MapList = Join-Path $instance 'Admin\MapList.txt' }
+            }
             $r = Invoke-Rcon $s @(, @('serverInfo'))
             if ($r -and $r[0][0] -eq 'OK') { $s.State = 'live'; $s.Info = $r[0] } else { $s.State = 'starting' }
         } else { $s.State = 'off' }
@@ -824,6 +878,11 @@ function Update-Selected {
         default { $ui.SelStatus.Text = 'OFFLINE'; $ui.SelStatus.Foreground = $cDim }
     }
     $ui.TxtBots.Text = $set["Bots$n"]
+    $ui.BotsCaption.Text = if ($s.State -eq 'live') {
+        "BOTS ON NEXT START  |  $($s.SpawnBots) AT LAST START"
+    } else { 'BOTS ON START' }
+    $targetBots = if ($set["BotsOn$n"] -eq '1') { [int]$set["Bots$n"] } else { 0 }
+    $ui.BtnRestart.Content = if ($s.State -eq 'live' -and $targetBots -ne $s.SpawnBots) { 'RESTART WITH BOT COUNT' } else { 'RESTART SERVER' }
     $ui.TxtTix.Text = "$(Get-Tickets $n)"
     $ticketType = Get-TicketType $n
     $ui.ChkTicketUnranked.IsChecked = $ticketType -eq 'UNRANKED'
@@ -837,12 +896,23 @@ function Update-Selected {
     $ui.BtnRestart.IsEnabled = $s.State -ne 'off'
     $ui.BtnRound.IsEnabled = $s.State -eq 'live'
     $ui.BtnNext.IsEnabled = $s.State -eq 'live'
+    $ui.BtnPlay.Content = if ($s.State -eq 'live') { 'PLAY SELECTED NOW' } else { 'START ON SELECTED' }
 }
 
 function Fill-Rotation([int]$keep = -1) {
-    $s = Cur-Srv; $rows = Read-Rows $s
+    $s = Cur-Srv
+    $rows = if ($s.State -eq 'starting') { , (Read-Rows $s) } else { , (Read-Rotation $s) }
     $curMap = ''; $curMode = ''
     if ($s.State -eq 'live' -and $s.Info) { $curMap = $s.Info[5]; $curMode = $s.Info[4] }
+    $key = "$($s.N)|$curMap|$curMode|$(Get-RotationKey $rows)"
+    if ($script:rotationKey -eq $key -and $keep -lt 0) { return }
+    if ($keep -lt 0 -and $script:rotationServer -eq $s.N -and
+        (Get-RotationKey $script:shownRows) -eq (Get-RotationKey $rows)) {
+        $keep = $ui.LstRot.SelectedIndex
+    }
+    $script:rotationServer = $s.N
+    $script:rotationKey = $key
+    $script:shownRows = $rows
     $ui.LstRot.Items.Clear()
     for ($i = 0; $i -lt $rows.Count; $i++) {
         $r = $rows[$i]
@@ -1009,8 +1079,9 @@ function Stop-Bf4([int]$n) {
 function Rcon-Do($s, [object[]]$cmds, [string]$what) {
     $r = Invoke-Rcon $s $cmds
     if (-not $r) { Say "Server $($s.N) is not answering."; return $false }
-    $bad = @($r | Where-Object { $_[0] -ne 'OK' })
-    if ($bad.Count) { Say "$what failed: $($bad[0] -join ' ')"; return $false }
+    foreach ($reply in $r) {
+        if ($reply[0] -ne 'OK') { Say "$what failed. $($reply -join ' ')"; return $false }
+    }
     Say "$what."; return $true
 }
 
@@ -1139,7 +1210,7 @@ function Update-Veh {
 function Ini-Apply { try { Set-Content (Join-Path $server 'Thugbot_cmd.txt') 'ini' -Encoding ascii } catch {} }
 
 # ---------------------------------------------------------------- wire up
-foreach ($c in $mapCodes) { [void]$ui.LstMaps.Items.Add((Map-Item $c (Map-Name $c))) }
+foreach ($c in $mapCodes) { [void]$ui.LstMaps.Items.Add((Map-Item $c (Map-Name $c) 24)) }
 foreach ($m in $modes) { [void]$ui.LstModes.Items.Add($(if ($m[2]) { "$([char]0x2605) $($m[1])" } else { $m[1] })) }
 $ui.LstModes.SelectedIndex = 0
 
@@ -1301,62 +1372,100 @@ $ui.BtnUpdate.Add_Click({ Safe { Do-Update } })
 $ui.BtnGitHub.Add_Click({ Safe { Start-Process 'https://github.com/sumemailadress-eng/Battlefield-Hardline-Bots' } })
 $ui.BtnClassic.Add_Click({ Safe { $p = Join-Path $PSScriptRoot 'Thugbot-Control.bat'; if (Test-Path $p) { Start-Process -FilePath $p -WorkingDirectory $PSScriptRoot } } })
 
-# map list editing (the selected server's MapList.txt)
+# Rotation edits apply to the selected server.
+function Get-SelectedRotation($s) {
+    $rows = Read-Rotation $s
+    if ((Get-RotationKey $rows) -ne (Get-RotationKey $script:shownRows)) {
+        Fill-Rotation
+        throw 'The rotation changed. Select the entry again.'
+    }
+    return , $rows
+}
+function Sel-Mode { $i = $ui.LstModes.SelectedIndex; if ($i -lt 0) { $i = 0 }; $modes[$i] }
+function Use-Mode($map, $mode) {
+    return $installedMaps.Contains($map) -and $installedMaps[$map] -contains $mode
+}
 $ui.BtnUp.Add_Click({ Safe {
     $i = $ui.LstRot.SelectedIndex; if ($i -lt 1) { return }
-    $rows = Read-Rows (Cur-Srv); $t = $rows[$i - 1]; $rows[$i - 1] = $rows[$i]; $rows[$i] = $t; Write-Rows (Cur-Srv) $rows; Fill-Rotation ($i - 1)
+    $s = Cur-Srv; $rows = Get-SelectedRotation $s
+    $t = $rows[$i - 1]; $rows[$i - 1] = $rows[$i]; $rows[$i] = $t
+    Write-Rows $s $rows; Fill-Rotation ($i - 1)
 } })
 $ui.BtnDown.Add_Click({ Safe {
-    $i = $ui.LstRot.SelectedIndex; $rows = Read-Rows (Cur-Srv); if ($i -lt 0 -or $i -ge $rows.Count - 1) { return }
-    $t = $rows[$i + 1]; $rows[$i + 1] = $rows[$i]; $rows[$i] = $t; Write-Rows (Cur-Srv) $rows; Fill-Rotation ($i + 1)
+    $i = $ui.LstRot.SelectedIndex; if ($i -lt 0) { return }
+    $s = Cur-Srv; $rows = Get-SelectedRotation $s
+    if ($i -ge $rows.Count - 1) { return }
+    $t = $rows[$i + 1]; $rows[$i + 1] = $rows[$i]; $rows[$i] = $t
+    Write-Rows $s $rows; Fill-Rotation ($i + 1)
 } })
 $ui.BtnRemove.Add_Click({ Safe {
-    $i = $ui.LstRot.SelectedIndex; $rows = Read-Rows (Cur-Srv); if ($i -lt 0 -or $i -ge $rows.Count) { return }
+    $i = $ui.LstRot.SelectedIndex; if ($i -lt 0) { return }
+    $s = Cur-Srv; $rows = Get-SelectedRotation $s
     if ($rows.Count -le 1) { Say 'A server needs at least one map.'; return }
-    $new = @(); for ($k = 0; $k -lt $rows.Count; $k++) { if ($k -ne $i) { $new += , $rows[$k] } }
-    Write-Rows (Cur-Srv) $new; Fill-Rotation ([Math]::Min($i, $new.Count - 1)); Refresh-Servers
+    $new = @(for ($k = 0; $k -lt $rows.Count; $k++) { if ($k -ne $i) { , $rows[$k] } })
+    Write-Rows $s $new; Fill-Rotation ([Math]::Min($i, $new.Count - 1)); Refresh-Servers
 } })
-# PLAY: the chosen row goes to the top (the list rotated, nothing lost - BF-Portable's server always loads entry 0);
-# a running server reloads the list and ends the round into it
+$ui.BtnRowMode.Add_Click({ Safe {
+    $i = $ui.LstRot.SelectedIndex; if ($i -lt 0) { Say 'Select a rotation entry first.'; return }
+    $s = Cur-Srv; $rows = Get-SelectedRotation $s
+    $code = $rows[$i][0]; $m = Sel-Mode
+    if (-not (Use-Mode $code $m[0])) { Say "$(Map-Name $code) does not support $($m[1])."; return }
+    $rows[$i][1] = $m[0]
+    Write-Rows $s $rows; Fill-Rotation $i
+    Say "$(Map-Name $code) will play $($m[1]) the next time that entry loads. Use Play Selected Now to switch immediately."
+} })
 $ui.BtnPlay.Add_Click({ Safe {
-    $s = Cur-Srv; $i = $ui.LstRot.SelectedIndex; $rows = Read-Rows $s; if ($i -lt 0 -or $i -ge $rows.Count) { Say 'Pick a map in the list first.'; return }
+    $s = Cur-Srv; $i = $ui.LstRot.SelectedIndex
+    if ($i -lt 0) { Say 'Pick a map in the list first.'; return }
+    $rows = Get-SelectedRotation $s
     $r = $rows[$i]
-    $new = @($rows[$i..($rows.Count - 1)]); if ($i -gt 0) { $new += $rows[0..($i - 1)] }
-    $was = $s.State; $s.State = 'off'; Write-Rows $s $new; $s.State = $was
     if ($s.State -eq 'live') {
-        if (Rcon-Do $s @(@('mapList.load'), @('mapList.setNextMapIndex', '0')) "Queued $(Map-Name $r[0]), $(Mode-Name $r[1])") {
-            Rcon-Do $s @(, @('mapList.runNextRound')) "Switching server $($s.N) to $(Map-Name $r[0]), $(Mode-Name $r[1]) (loading takes a moment)" | Out-Null
+        if (Rcon-Do $s @(, @('mapList.setNextMapIndex', "$i")) "Queued $(Map-Name $r[0]), $(Mode-Name $r[1])") {
+            Rcon-Do $s @(, @('mapList.runNextRound')) "Switching to $(Map-Name $r[0]), $(Mode-Name $r[1])" | Out-Null
         }
-    } else { Say "Server $($s.N) will start on $(Map-Name $r[0]), $(Mode-Name $r[1])." }
-    Fill-Rotation 0; Refresh-Servers
+        return
+    }
+    $new = @($rows[$i..($rows.Count - 1)])
+    if ($i -gt 0) { $new += $rows[0..($i - 1)] }
+    Write-Rows $s $new
+    Say "Server $($s.N) will start on $(Map-Name $r[0]), $(Mode-Name $r[1])."
+    Refresh-Servers; Fill-Rotation 0
 } })
-function Sel-Mode { $i = $ui.LstModes.SelectedIndex; if ($i -lt 0) { $i = 0 }; $modes[$i] }
 $ui.BtnAdd.Add_Click({ Safe {
     $picked = @($ui.LstMaps.SelectedItems | ForEach-Object { $ui.LstMaps.Items.IndexOf($_) } | Sort-Object)
-    if (-not $picked.Count) { Say 'Pick one or more maps on the right first (Ctrl / Shift for several).'; return }
-    $m = Sel-Mode; $rows = Read-Rows (Cur-Srv); $added = 0
+    if (-not $picked.Count) { Say 'Pick one or more maps on the right (Ctrl or Shift for several).'; return }
+    $m = Sel-Mode; $s = Cur-Srv; $rows = Read-Rotation $s; $added = 0
+    $unsupported = @()
     foreach ($k in $picked) {
         $code = $mapCodes[$k]
+        if (-not (Use-Mode $code $m[0])) { $unsupported += Map-Name $code; continue }
         if ($rows | Where-Object { $_[0] -ieq $code -and $_[1] -ieq $m[0] }) { continue }
         $rows += , @($code, $m[0], '1'); $added++
     }
-    Write-Rows (Cur-Srv) $rows; Fill-Rotation; Refresh-Servers
-    Say "Added $added map(s) in $($m[1]) to server $script:sel."
+    if ($added) { Write-Rows $s $rows; Fill-Rotation; Refresh-Servers }
+    $result = "Added $added map(s) in $($m[1]) to server $($s.N)."
+    if ($unsupported.Count) { $result += " Mode unavailable on $($unsupported -join ', ')." }
+    Say $result
 } })
 $ui.BtnAllMode.Add_Click({ Safe {
-    $m = Sel-Mode; $rows = Read-Rows (Cur-Srv); if (-not $rows.Count) { return }
-    $new = @(); $seen = @{}
-    foreach ($r in $rows) { $k = $r[0].ToLower(); if ($seen[$k]) { continue }; $seen[$k] = 1; $new += , @($r[0], $m[0], $r[2]) }
-    Write-Rows (Cur-Srv) $new; Fill-Rotation; Refresh-Servers
-    Say "Server ${script:sel}: every map now plays $($m[1])."
+    $m = Sel-Mode; $s = Cur-Srv; $rows = Read-Rotation $s
+    if (-not $rows.Count) { return }
+    $changed = 0
+    foreach ($r in $rows) {
+        if ((Use-Mode $r[0] $m[0]) -and $r[1] -ne $m[0]) { $r[1] = $m[0]; $changed++ }
+    }
+    if ($changed) { Write-Rows $s $rows; Fill-Rotation; Refresh-Servers }
+    Say "Set $changed supported entries to $($m[1]) on server $($s.N)."
 } })
 $ui.BtnFill.Add_Click({ Safe {
     $m = Sel-Mode
-    $ok = [Windows.MessageBox]::Show("Replace server $($script:sel)'s map list with all $($mapCodes.Count) maps in $($m[1])?", 'Thugbot', 'YesNo')
+    $allowed = @($mapCodes | Where-Object { Use-Mode $_ $m[0] })
+    if (-not $allowed.Count) { Say "No installed maps support $($m[1])."; return }
+    $ok = [Windows.MessageBox]::Show("Replace server $($script:sel)'s map list with $($allowed.Count) maps that support $($m[1])?", 'Thugbot', 'YesNo')
     if ("$ok" -ne 'Yes') { return }
-    $rows = @(foreach ($c in $mapCodes) { , @($c, $m[0], '1') })
+    $rows = @(foreach ($c in $allowed) { , @($c, $m[0], '1') })
     Write-Rows (Cur-Srv) $rows; Fill-Rotation; Refresh-Servers
-    Say "Server ${script:sel}: all maps in $($m[1])."
+    Say "Server $($script:sel): $($allowed.Count) maps in $($m[1])."
 } })
 
 # ---------------------------------------------------------------- maps page (3D map + learned maps in a WebView2)
@@ -1519,7 +1628,7 @@ $polTimer.Add_Tick({
 # status every 3 s
 $stTimer = New-Object Windows.Threading.DispatcherTimer
 $stTimer.Interval = [TimeSpan]::FromSeconds(3)
-$stTimer.Add_Tick({ if ($script:busy) { return }; try { $before = (Cur-Srv).State; Refresh-Servers; Update-Services; if ((Cur-Srv).State -ne $before) { Fill-Rotation $ui.LstRot.SelectedIndex } } catch {} })
+$stTimer.Add_Tick({ if ($script:busy) { return }; try { Refresh-Servers; Update-Services; Fill-Rotation } catch {} })
 
 # the console window Thugbot-Launcher.bat opened goes away once this window is up (it stays if the launcher fails, to show why)
 Add-Type -Name ConsoleWin -Namespace ThugbotLauncher -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);'
