@@ -154,4 +154,11 @@ TROUBLESHOOTING
 
 Known limits: vehicles are not officially supported yet (off by default, driving and flying are rough and not
 play-tested in a full round); bots don't drive boats; vaults and water exits still fail sometimes (see PATCHNOTES.txt);
-the objective modes Heist / Blood Money / Hotwire / Crosshair / Rescue are played as "hunt the enemy".
+Hotwire, Crosshair and Rescue still use general combat behavior.
+
+Bank Job has objective play for Blood Money and Heist. Each mode builds its own navigation
+grid on first load. The ordinary Bank Job grid and existing learned routes stay in place.
+Blood Money teams collect and deposit cash, guard their vaults, raid and escort runners.
+In Heist, police defend the breach and extraction routes. Criminals set the drill and take
+packages to active exits. Carrier assignments are inferred. Dropped bags and crowded
+doorways can still interrupt a run. Other maps keep their previous behavior.

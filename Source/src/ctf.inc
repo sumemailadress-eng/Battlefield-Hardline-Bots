@@ -128,7 +128,8 @@ static int ctf_scan(int log, float bases[3][3], int found[3])
                 int k = kind(e), fl = *((unsigned char *)node + 0x268), ta = teamA(e), tb = teamB(e);
                 (*(EntXf_t *)(*(char **)e + 0xd0))(e, m);
                 n++;
-                if (log && n <= 60) H->log("ctfscan: entity %p class %#llx kind %d flags %#x team %d / %d at %.1f %.1f %.1f", e, (unsigned long long)((char *)cls - (char *)H->image), k, fl, ta, tb, m[12], m[13], m[14]);
+                if(log==2)bank_marker(k,fl,tb,m+12);
+                if (log==1 && n <= 60) H->log("ctfscan: entity %p class %#llx kind %d flags %#x team %d / %d at %.1f %.1f %.1f", e, (unsigned long long)((char *)cls - (char *)H->image), k, fl, ta, tb, m[12], m[13], m[14]);
                 if (bases && tb >= 1 && tb <= 2 && (m[12] || m[14])) {
                     // kind 6 (owner team) is the flag stand - the tester took team 1's flag on Snowcrash right on it (-428 207 -91);
                     // kind 10 (class 0x398d3d0) sits 35 m off: the zone, tried by half the attackers until a pickup confirms
@@ -143,7 +144,7 @@ static int ctf_scan(int log, float bases[3][3], int found[3])
             cls = nextCls(root, cls);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { H->log("ctfscan: fault after %d entities", n); return -1; }
-    if (log) H->log("ctfscan: %d entities", n);
+    if (log==1) H->log("ctfscan: %d entities", n);
     return n;
 }
 

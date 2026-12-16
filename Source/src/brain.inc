@@ -88,6 +88,7 @@ static void survey_level_reset(void);   // survey.inc
 static const unsigned char *drive_mask(void);   // drive.inc
 static void camp_level_reset(void);     // camp.inc
 static void ctf_level_reset(void);      // ctf.inc
+static void bank_reset(void);
 static void rescue_level_reset(void);   // rescue.inc
 static float air_below(const float *p);   // parachute.inc
 static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t);   // pool.inc
@@ -247,7 +248,9 @@ static void brain_paths(char *nav, size_t navSize, char *learn, size_t learnSize
 {
     CreateDirectoryA("Thugbot_nav", NULL);
     CreateDirectoryA("Thugbot_learned", NULL);
-    map_path(nav, navSize, "Thugbot_nav", ".v8.nav");   // v2: door / glass crossings; v3: vault links over low obstacles; v4: water; v5: rebuilt after the water fix (doors were taken for water)
+    if(!strcmp(g_levelKey,"mp_bank_Heist0") || !strcmp(g_levelKey,"mp_bank_BloodMoney0"))
+        snprintf(nav,navSize,"Thugbot_nav\\%s.objectives.nav",g_levelKey);
+    else map_path(nav, navSize, "Thugbot_nav", ".v8.nav");   // v2: door / glass crossings; v3: vault links over low obstacles; v4: water; v5: rebuilt after the water fix (doors were taken for water)
     map_path(learn, learnSize, "Thugbot_learned", ".v2.learn");   // v2: fresh - v1 learned downed bodies as stuck spots
 }
 
@@ -318,7 +321,7 @@ static void brain_level_reset(void)
     jumps_level_reset();
     camp_level_reset();
     ctf_level_reset();
-    rescue_level_reset();
+    rescue_level_reset();bank_reset();
 }
 
 #include "playarea.inc"
@@ -1041,7 +1044,9 @@ static const float *wall_opening(Bot *b, const float *p, const float *goal, ULON
 #include "routes.inc"
 #include "human_routes.inc"
 #include "route_refine.inc"
+static void bank_marker(int,int,int,const float*);
 #include "ctf.inc"
+#include "bank.inc"
 #include "rescue.inc"
 
 static int lr_users(int r)
@@ -1548,8 +1553,13 @@ static void bot_think(int i)
     }
     if(!b->enemy && !b->brStage && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE &&
        vault_yield(b,soldier,pos,t))return;
-    if (field_service(i,b,soldier,pos,team,t)) return;
-    choose_target(i, b, team, pos);
+    int job=bank_target(i,b,team,pos,soldier,t);
+    if(job!=2 && (!job || !bankJobs[i].haul) && field_service(i,b,soldier,pos,team,t))return;
+    if(job==2)return;
+    int courier=job && bankJobs[i].haul;
+    int defendRun=courier && bankJobs[i].action==BANK_ESCAPE && bankJobs[i].leg==2;
+    if(courier && !defendRun){b->enemy=NULL;g_fight[i].state=CS_IDLE;b->pitch=0;}
+    if(!job)choose_target(i, b, team, pos);
     if (b->target[0] == 0 && b->target[2] == 0) { b->fwd = b->strafe = b->turn = 0; return; }
 
     bot_trail_tick(i, b, pos, t);   // learning mode: its own trips become routes
@@ -1663,7 +1673,7 @@ static void bot_think(int i)
     int assisting = 0;
     {   // (2026-11-16) Follow me / Need backup (commo rose, drive.inc help_*): go to the player; there, stay round them and fight
         float hp[3]; int nearP = 0;
-        if (help_target(i, pos, hp, &nearP)) {
+        if (!courier && help_target(i, pos, hp, &nearP)) {
             assisting = 1;
             if (nearP) {
                 b->fwd = b->strafe = 0; b->why = "with the player (commo rose)";
@@ -1681,7 +1691,7 @@ static void bot_think(int i)
     }
     // (2026-11-16) Get In!: a bot a human called to their vehicle goes there first, fighting or not, and boards it the same way.
     float gvp[3]; const char *gname = "";
-    int calledK = getin_target(i, gvp, &gname);
+    int calledK = courier?-1:getin_target(i, gvp, &gname);
     if (calledK >= 0 || (!assisting && b->targetFlag >= 0 && g_fight[i].state == CS_IDLE && !b->enemy)) {
         float vp[3]; const char *vname = "";
         int k = calledK >= 0 ? calledK : vehicle_to_take(i, pos, b->target, vp, &vname);
@@ -1935,9 +1945,11 @@ static void bot_think(int i)
     // is now handled where routes are picked: different learned routes per bot, busy ones cost more.)
     if (hold) { b->why = "waiting for a route"; b->fwd = 0; b->strafe = 0; b->turn = 0; b->progressAt = t; memcpy(b->progressPos, pos, 12); }   // (no staring at the target through a wall)
     if (b->targetFlag >= 0 && dist2d(pos, b->target) < 1.5f && fabsf(pos[1] - b->target[1]) < 1.3f && b->wp >= b->npts) b->fwd = 0;   // holding the spot
-    camp_hold(i, b, soldier, pos);
-    combat_tick(i, b, soldier, team);   // [combat.inc hook]
-    if (!assisting && ammo_trip(i,b,soldier,team,t)) {
+    if(!courier || defendRun){
+        if(!courier)camp_hold(i, b, soldier, pos);
+        combat_tick(i, b, soldier, team);
+    }
+    if (!courier && !assisting && ammo_trip(i,b,soldier,team,t)) {
         b->progressAt = b->idleAt = b->progAt = t;
         memcpy(b->progressPos,pos,12); return;
     }

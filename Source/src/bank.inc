@@ -1,0 +1,384 @@
+// Bank Job objective positions from the dedicated mode layers.
+// Use live marker flags for stage changes, never award cash or move bags here.
+typedef struct BankJob {
+    void *player, *life;
+    int team, role, action, haul, load, leg;
+    ULONGLONG since, until, last, report;
+    float point[3], local[sizeof(((Bot *)0)->doorPath) / sizeof(float)];
+    int count, index;
+    ULONGLONG localAt;
+} BankJob;
+// The two table icons remain stationary. Remember the last live runner location
+// for a short recovery attempt while the native return countdown is running.
+typedef struct BagRoute {
+    int runner;
+    ULONGLONG last, dropUntil;
+    float pos[3];
+} BagRoute;
+static BagRoute bagRoute[2];
+static BankJob bankJobs[MAX_BOTS];
+static struct {
+    int drill, bags[2], exit;
+    float bag[2][3], out[3];
+    ULONGLONG next;
+} bankState;
+static const float vaults[3][3] = {{0}, {-61.15f, 64.25f, 18.0f}, {71.55f, 64.22f, -77.91f}};
+static const float drill[3] = {32.3f, 65.45f, -1.44f};
+static const float bags[2][3] = {{12.89f, 65.45f, 10.25f}, {31.04f, 65.45f, 10.4f}};
+static const float breaches[3][3] = {{20.45f, 65.45f, 12.37f}, {20.4f, 65.45f, 11.44f}, {22.72f, 71.9f, 7.2f}};
+static int bank_mode(void)
+{
+    return !strcmp(g_levelKey, "mp_bank_Heist0") ? 2 : !strcmp(g_levelKey, "mp_bank_BloodMoney0");
+}
+static void bank_reset(void)
+{
+    memset(bagRoute, 0, sizeof bagRoute);
+    memset(bankJobs, 0, sizeof bankJobs);
+    memset(&bankState, 0, sizeof bankState);
+    memcpy(bankState.bag, bags, sizeof bags);
+}
+static void bank_marker(int k, int flags, int team, const float *p)
+{
+    if (k == 10 && team == 2 && (flags & 8) && (!bankState.exit || p[1] < bankState.out[1])) {
+        bankState.exit = 1;
+        memcpy(bankState.out, p, 12);
+        bankState.out[1] -= 1;
+    }
+    if (k != 0)
+        return;
+    if (dist2d(p, drill) < 2) {
+        bankState.drill = (flags & 8) ? team : 0;
+        return;
+    }
+    if (team != 0)
+        return;
+    int j = dist2d(p, bags[0]) < dist2d(p, bags[1]) ? 0 : 1;
+    bankState.bags[j] = flags & 8;
+    memcpy(bankState.bag[j], p, 12);
+    bankState.bag[j][1] -= 1;
+}
+static void bank_scan(ULONGLONG t)
+{
+    if (t < bankState.next)
+        return;
+    bankState.next = t + 400;
+    int old = bankState.drill + bankState.bags[0] * 2 + bankState.bags[1] * 4 + bankState.exit;
+    bankState.drill = bankState.bags[0] = bankState.bags[1] = bankState.exit = 0;
+    ctf_scan(2, NULL, NULL);
+    if (bankState.drill)
+        memset(bagRoute, 0, sizeof bagRoute);
+    for (int a = 0; a < 2; a++) {
+        BagRoute *r = bagRoute + a;
+        if (r->runner && t - r->last > 1600) {
+            r->runner = 0;
+            if (dist2d(r->pos, bankState.out) > 4)
+                r->dropUntil = t + 35000;
+        }
+    }
+    if (old != bankState.drill + bankState.bags[0] * 2 + bankState.bags[1] * 4 + bankState.exit)
+        H->log("bank stage: drill %d bags %d %d exit %d", bankState.drill, bankState.bags[0], bankState.bags[1],
+               bankState.exit);
+}
+enum { BANK_TAKE = 1, BANK_STORE, BANK_ARM, BANK_STOP, BANK_PICK, BANK_ESCAPE, BANK_GUARD, BANK_ESCORT };
+static const char *bankText[] = {"",
+                                 "collecting cash",
+                                 "returning cash",
+                                 "setting up break-in",
+                                 "stopping break-in",
+                                 "taking package",
+                                 "extracting package",
+                                 "guarding vault",
+                                 "escorting runner"};
+// Short last leg around the vault entrance on the local half-metre grid.
+static int bank_approach(BankJob *j, Bot *b, void *life, const float *p, const float *goal, ULONGLONG t)
+{
+    if (fabsf(p[1] - goal[1]) > 1.2f || dist2d(p, goal) > 13 || b->doorId || b->openingUntil > t)
+        return 0;
+    if (door_walk(p, goal)) {
+        steer_towards(b, life, goal);
+        return 1;
+    }
+    if (t >= j->localAt) {
+        j->localAt = t + 2100;
+        j->count = j->index = 0;
+        Bot route = {0};
+        MapDoor end = {0};
+        memcpy(end.control, goal, 12);
+        end.control[1] += 1.15f;
+        end.radius = 1.12f;
+        if (door_detour(&route, &end, p) && route.doorPathN > 0 &&
+            route.doorPathN <= sizeof(j->local) / (3 * sizeof(float))) {
+            j->count = route.doorPathN;
+            memcpy(j->local, route.doorPath, j->count * 12);
+            H->log("bank approach: T%d %s via %d", j->team, (char *)b->player + OFF_PLAYER_NAME, j->count);
+        }
+    }
+    while (j->index < j->count && dist2d(p, j->local + j->index * 3) < .42f)
+        j->index++;
+    if (j->index >= j->count)
+        return 0;
+    steer_towards(b, life, j->local + j->index * 3);
+    return 1;
+}
+static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULONGLONG t)
+{
+    int mode = bank_mode();
+    if (!mode || team < 1 || team > 2)
+        return 0;
+    BankJob *j = bankJobs + i;
+    if (j->life != life || j->player != b->player || j->team != team || j->last < b->spawnAt) {
+        *j = (BankJob){b->player, life, team, (int)((b->seed >> 5) % 100)};
+    }
+    if (t - j->last > 350)
+        j->since = 0;
+    if (j->until <= t)
+        j->haul = 0;
+    j->last = t;
+    int role = j->role, act = 0, slot = (int)((b->seed >> 12) % 2);
+    float pile[3] = {18.65f + 1.1f * ((b->seed >> 10) % 3), 65.45f, -8.15f - 1.5f * slot};
+    const float *goal = NULL;
+    static const float posts[2][4][3] = {
+        {{-55, 64.2f, 15}, {-60, 64.2f, 24}, {-66, 64.2f, 15}, {-55, 64.2f, 22}},
+        {{64, 64.2f, -69}, {72, 64.2f, -68}, {68, 64.2f, -74}, {61, 64.2f, -66}}};
+    static const float lobby[4][3] = {{10, 65.45f, -6}, {21, 65.45f, -8}, {32, 65.45f, -5}, {39, 65.45f, 3}};
+    if (mode == 1) {
+        if (j->haul) {
+            goal = vaults[team];
+            act = BANK_STORE;
+        } else if (role < 21) {
+            goal = posts[team - 1][(b->seed >> 15) % 4];
+            act = BANK_GUARD;
+        } else if (role >= 84) {
+            goal = vaults[3 - team];
+            act = BANK_TAKE;
+        } else {
+            goal = pile;
+            act = BANK_TAKE;
+        }
+    } else {
+        bank_scan(t);
+        if (bankState.drill)
+            j->haul = 0;
+        int open = bankState.bags[0] || bankState.bags[1] || bankState.exit;
+        if (team == 1) {
+            if (open) {
+                goal = bankState.exit && role < 12 ? bankState.out : lobby[(b->seed >> 18) % 4];
+                if (role >= 65 && bagRoute[slot].dropUntil > t)
+                    goal = bagRoute[slot].pos;
+                act = BANK_GUARD;
+            } else if (role < 35) {
+                goal = drill;
+                act = bankState.drill == 2 ? BANK_STOP : BANK_GUARD;
+            } else {
+                goal = role < 60 ? breaches[slot] : bags[slot];
+                act = BANK_GUARD;
+            }
+        } else if (j->haul && bankState.exit) {
+            BagRoute *r = bagRoute + j->load;
+            r->runner = i + 1;
+            r->last = t;
+            r->dropUntil = 0;
+            memcpy(r->pos, p, 12);
+            // Leave by the east corridor and go around the defended lobby.
+            static const float east[3] = {65, 65.45f, -4}, south[3] = {65, 64.2f, 30},
+                               north[3] = {72, 64.2f, -53};
+            const float *corner = bankState.out[2] > 0 ? south : north;
+            if (!j->leg && (dist2d(p, east) < 5 || p[0] > 66))
+                j->leg = 1;
+            if (j->leg == 1 && (dist2d(p, corner) < 7 || (corner == south ? p[2] > 26 : p[2] < -47)))
+                j->leg = 2;
+            static const float through[3] = {64.1f, 64.7f, 19.5f};
+            goal = !j->leg       ? east
+                   : j->leg == 1 ? (corner == south && p[2] < 16 ? through : corner)
+                                 : bankState.out;
+            act = BANK_ESCAPE;
+        } else if (open) {
+            // Only one runner per table. The HUD markers stay at home after pickup.
+            int freeBag[2] = {bankState.bags[0], bankState.bags[1]};
+            for (int k = 0; k < H->botCount; k++) {
+                BankJob *other = bankJobs + k;
+                if (k != i && other->team == 2 && other->player == H->bots[k] && t - other->last < 2200 &&
+                    (other->haul || (other->action == BANK_PICK && other->since)))
+                    freeBag[other->load] = 0;
+            }
+            if (!freeBag[slot])
+                slot = 1 - slot;
+            if (freeBag[slot]) {
+                goal = bagRoute[slot].dropUntil > t ? bagRoute[slot].pos : bankState.bag[slot];
+                act = BANK_PICK;
+                j->load = slot;
+            } else {
+                goal = role < 30 && bankState.exit ? bankState.out : lobby[(b->seed >> 18) % 4];
+                act = BANK_GUARD;
+            }
+        } else {
+            goal = role < 66 ? drill : breaches[(b->seed >> 12) % 3];
+            act = (goal == drill && bankState.drill == 2) ? BANK_GUARD : BANK_ARM;
+        }
+    }
+
+    // Send a screen ahead as soon as the drill starts. Stay outside the
+    // narrow breach, then follow the runners across the outdoor leg.
+    if (mode == 2 && team == 2 && !j->haul && (bankState.drill == 2 || bankState.exit) && role >= 62 &&
+        !(j->since && act == BANK_PICK) && !(p[0] > 11 && p[0] < 34 && p[2] > -.8f && p[2] < 12)) {
+        static const float screen[2][3] = {{65, 64.2f, 26}, {37, 64.2f, 40}};
+        static const float northScreen[3] = {71, 64.2f, -49};
+        if (bankState.exit && role >= 83)
+            goal = bankState.out;
+        else
+            goal = bankState.exit && bankState.out[2] < 0 ? northScreen : screen[slot];
+        act = BANK_GUARD;
+    }
+    if (!j->haul && ((mode == 1 && role >= 55 && role < 78) ||
+                     (mode == 2 && team == 2 && act == BANK_GUARD && role >= 50 && role < 83))) {
+        for (int k = 0; k < H->botCount; k++) {
+            BankJob *lead = bankJobs + k;
+            if (!lead->haul || lead->team != team || t - lead->last > 800 || !lead->player ||
+                lead->player != H->bots[k])
+                continue;
+            const float *q = player_pos(lead->player);
+            if (q && (mode == 1 || q[0] > 43 || q[2] > 20 || q[2] < -12) && dist2d(p, q) < 28) {
+                goal = q;
+                act = BANK_ESCORT;
+                break;
+            }
+        }
+    }
+    // The vault is a separate island when the mesh is built with the door closed.
+    static const float entrance[3] = {32.3f, 65.45f, -3.3f};
+    static const float lane[3] = {30.8f, 65.45f, 4.6f}, middle[3] = {21.5f, 65.45f, 5.4f};
+    if (mode == 2 && !bankState.exit && team == 1 && act == BANK_GUARD && goal != drill)
+        goal = lobby[(b->seed >> 18) % 4];
+    int inside = p[0] > 11 && p[0] < 34 && p[2] > -.8f && p[2] < 12 && fabsf(p[1] - 65.45f) < 1.6f;
+    int crossing =
+        mode == 2 &&
+        ((act == BANK_PICK && !inside && dist2d(goal, bags[slot]) < 2 && dist2d(p, entrance) > 3.5f) ||
+         (act == BANK_ESCAPE && inside));
+    if (crossing)
+        goal = entrance;
+    if (mode == 2 && team == 2 && inside && act == BANK_GUARD) {
+        goal = entrance;
+        crossing = 1;
+    }
+    if (crossing && inside && (p[2] > 5.7f || p[0] < 28))
+        goal = p[0] < 20 ? middle : lane;
+
+    if (!inside && act == BANK_PICK && !crossing && dist2d(p, entrance) < 4) {
+        goal = lane;
+        crossing = 1;
+    }
+    if (inside && act == BANK_PICK && goal == bankState.bag[0] && p[0] > 23) {
+        goal = middle;
+        crossing = 1;
+    }
+    if (j->action != act || dist2d(goal, j->point) > 4 || fabsf(goal[1] - j->point[1]) > 2) {
+        j->localAt = 0;
+        j->index = j->count = 0;
+        j->since = 0;
+        j->action = act;
+        memcpy(j->point, goal, 12);
+        b->npts = b->wp = 0;
+        b->planAt = 0;
+        nav_cancel_path(i);
+    }
+    float d = dist2d(p, goal);
+    int close = fabsf(p[1] - goal[1]) < 1.45f;
+    b->why = bankText[act];
+    b->targetFlag = -1;
+    b->objRoute = 1;
+    memcpy(b->target, goal, 12);
+    if (t >= j->report) {
+        j->report = t + 20000;
+        H->log("bank job: T%d %s %s gap %.1f", team, (char *)b->player + OFF_PLAYER_NAME, b->why, d);
+    }
+    if (crossing) {
+        if (bank_approach(j, b, life, p, goal, t))
+            return 2;
+        if ((inside || goal == lane) && dist2d(p, goal) < 13) {
+            steer_towards(b, life, goal);
+            return 2;
+        }
+        return 1;
+    }
+    if (act == BANK_GUARD || act == BANK_ESCORT) {
+        if (close && d < (act == BANK_GUARD ? 5 + (b->seed % 5) : 4) && !b->enemy && foot_connector(p, goal)) {
+            b->fwd = b->strafe = 0;
+            b->progressAt = b->idleAt = t;
+            b->turn = .18f;
+            combat_tick(i, b, life, team);
+            return 2;
+        }
+        return 1;
+    }
+    int pileZone =
+        mode == 1 && goal == pile && close && p[0] > 17.72f && p[0] < 22.22f && p[2] > -10.52f && p[2] < -7.48f;
+    if (!pileZone && (!close || d > (act == BANK_TAKE                      ? 1.15f
+                                     : act == BANK_STORE                   ? 1.1f
+                                     : act == BANK_ARM || act == BANK_STOP ? 1.8f
+                                     : act == BANK_PICK                    ? (j->since ? 2.65f : 1.45f)
+                                                                           : 1.85f))) {
+        j->since = 0;
+        if ((act == BANK_PICK || act == BANK_STORE || act == BANK_ESCAPE ||
+             (act == BANK_TAKE && goal != pile)) &&
+            bank_approach(j, b, life, p, goal, t))
+            return 2;
+        return 1;
+    }
+    if (mode == 1 && goal == pile && !pileZone) {
+        j->since = 0;
+        steer_towards(b, life, goal);
+        return 2;
+    }
+    if (!j->since) {
+        j->since = t;
+        H->log("bank use: T%d %s %s at %.1f %.1f %.1f", team, (char *)b->player + OFF_PLAYER_NAME, b->why, p[0],
+               p[1], p[2]);
+    }
+    b->progressAt = b->idleAt = t;
+    b->fwd = b->strafe = 0;
+    float want = atan2f(goal[0] - p[0], goal[2] - p[2]);
+    b->turn = d > .15f ? turn_input(soldier_yaw(life), want, 3) : 0;
+    ULONGLONG dt = t - j->since;
+    if (act == BANK_PICK) {
+        float pitch = view_elevation(life);
+        if (isfinite(pitch))
+            b->pitch = fmaxf(
+                -1, fminf(1, g_pvUp * (atan2f(goal[1] + .65f - p[1] - 1.55f, fmaxf(.3f, d)) - pitch) * 3));
+        b->buttons |= BTN_BAG_INPUT;
+        if (dt > 220)
+            b->buttons |= BTN_BAG_USE | BTN_INTERACT;
+        else
+            b->buttons |= BTN_USE_RELEASE;
+
+    } else if (dt < 250)
+        b->buttons |= BTN_USE_RELEASE;
+    else
+        b->buttons |= BTN_INTERACT;
+    if (dt > (act == BANK_TAKE    ? 3650
+              : act == BANK_STORE ? 2000
+              : act == BANK_ARM   ? 11900
+              : act == BANK_STOP  ? 6500
+                                  : 1050)) {
+        if (act == BANK_TAKE || (act == BANK_PICK && bankState.exit)) {
+            j->haul = 1;
+            j->load = slot;
+            j->leg = 0;
+            if (mode == 2 && goal == bagRoute[slot].pos && (p[2] > 15 || p[2] < -20 || p[0] < 10))
+                j->leg = 2;
+            j->until = t + (mode == 1 ? 180000 : 160000);
+            H->log("bank run: T%d %s leaving %s", team, (char *)b->player + OFF_PLAYER_NAME,
+                   goal == pile ? "pile"
+                   : mode == 1  ? "raid"
+                                : "bag");
+        }
+        if (act == BANK_ESCAPE && goal == bankState.out) {
+            bagRoute[j->load].runner = 0;
+            bagRoute[j->load].dropUntil = 0;
+        }
+        if (act == BANK_STORE || (act == BANK_ESCAPE && goal == bankState.out))
+            j->haul = 0;
+        j->since = 0;
+        b->buttons = act == BANK_PICK ? BTN_BAG_INPUT : BTN_USE_RELEASE;
+    }
+    return 2;
+}
