@@ -26,7 +26,7 @@ typedef struct Bot {
     int action;                     // pseudo-player action id (1..20) pressed this frame, 0 none
     unsigned buttons;               // BTN_* held this frame (pressed through the input-copy hook)
     float pitch;
-    float doorBack[20*3];int doorBackN;ULONGLONG doorClearAt,doorLookAt;
+    float doorBack[20*3];int doorBackN;ULONGLONG doorClearAt,doorLookAt,doorStable;
     int doorId,doorAccess,doorHelper,doorStandby;ULONGLONG doorWait;float accessIn[3],accessOut[3]; ULONGLONG fixedDetourUntil, doorCheck,doorUntil,doorPressed;
     float doorNear[3],doorFar[3],doorStance[3],doorPath[20*3]; int doorPathN,doorWp,doorRouted,doorReturning,doorRetry;
     ULONGLONG openingCheck, openingUntil, crossedUntil, brFacingAt;
@@ -799,6 +799,10 @@ static int indexed_panel(const float *hit);
 static int breach_start(Bot *b, const float *pos, const float *aim, ULONGLONG t)
 {
     if (t < b->brNext) return 0;
+    // The vault switch also responds to a generic door interaction.
+    // Leave it exclusively to the operator, even after the doors open.
+    if(strstr(g_levelKey,"mp_bank") && fabsf(pos[1]-65.45f)<.75f &&
+       hypotf(pos[0]-36.12f,pos[2]+11.12f)<2.15f)return 0;
     b->brNext = t + 250;
     float dx = aim[0] - pos[0], dz = aim[2] - pos[2], dl = sqrtf(dx * dx + dz * dz);
     if (dl < 0.5f) return 0;
@@ -1542,6 +1546,8 @@ static void bot_think(int i)
             }
         }
     }
+    if(!b->enemy && !b->brStage && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE &&
+       vault_yield(b,soldier,pos,t))return;
     if (field_service(i,b,soldier,pos,team,t)) return;
     choose_target(i, b, team, pos);
     if (b->target[0] == 0 && b->target[2] == 0) { b->fwd = b->strafe = b->turn = 0; return; }
