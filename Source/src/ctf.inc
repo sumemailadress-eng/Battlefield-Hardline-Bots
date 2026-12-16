@@ -128,7 +128,7 @@ static int ctf_scan(int log, float bases[3][3], int found[3])
                 int k = kind(e), fl = *((unsigned char *)node + 0x268), ta = teamA(e), tb = teamB(e);
                 (*(EntXf_t *)(*(char **)e + 0xd0))(e, m);
                 n++;
-                if(log==2)bank_marker(k,fl,tb,m+12);
+                if(log==2 && ta==0)bank_marker(k,fl,tb,m+12);
                 if (log==1 && n <= 60) H->log("ctfscan: entity %p class %#llx kind %d flags %#x team %d / %d at %.1f %.1f %.1f", e, (unsigned long long)((char *)cls - (char *)H->image), k, fl, ta, tb, m[12], m[13], m[14]);
                 if (bases && tb >= 1 && tb <= 2 && (m[12] || m[14])) {
                     // kind 6 (owner team) is the flag stand - the tester took team 1's flag on Snowcrash right on it (-428 207 -91);

@@ -248,7 +248,7 @@ static void brain_paths(char *nav, size_t navSize, char *learn, size_t learnSize
 {
     CreateDirectoryA("Thugbot_nav", NULL);
     CreateDirectoryA("Thugbot_learned", NULL);
-    if(!strcmp(g_levelKey,"mp_bank_Heist0") || !strcmp(g_levelKey,"mp_bank_BloodMoney0"))
+    if(strstr(g_levelKey,"_Heist0") || !strcmp(g_levelKey,"mp_bank_BloodMoney0"))
         snprintf(nav,navSize,"Thugbot_nav\\%s.objectives.nav",g_levelKey);
     else map_path(nav, navSize, "Thugbot_nav", ".v8.nav");   // v2: door / glass crossings; v3: vault links over low obstacles; v4: water; v5: rebuilt after the water fix (doors were taken for water)
     map_path(learn, learnSize, "Thugbot_learned", ".v2.learn");   // v2: fresh - v1 learned downed bodies as stuck spots
@@ -804,7 +804,7 @@ static int breach_start(Bot *b, const float *pos, const float *aim, ULONGLONG t)
     if (t < b->brNext) return 0;
     // The vault switch also responds to a generic door interaction.
     // Leave it exclusively to the operator, even after the doors open.
-    if(strstr(g_levelKey,"mp_bank") && fabsf(pos[1]-65.45f)<.75f &&
+    if((strstr(g_levelKey,"mp_bank") || !strcmp(g_levelKey,"xp25_bank_Heist0")) && fabsf(pos[1]-65.45f)<.75f &&
        hypotf(pos[0]-36.12f,pos[2]+11.12f)<2.15f)return 0;
     b->brNext = t + 250;
     float dx = aim[0] - pos[0], dz = aim[2] - pos[2], dl = sqrtf(dx * dx + dz * dz);
@@ -1554,7 +1554,7 @@ static void bot_think(int i)
     if(!b->enemy && !b->brStage && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE &&
        vault_yield(b,soldier,pos,t))return;
     int job=bank_target(i,b,team,pos,soldier,t);
-    if(job!=2 && (!job || !bankJobs[i].haul) && field_service(i,b,soldier,pos,team,t))return;
+    if(job!=2 && (!job || (!bankJobs[i].haul && !bankJobs[i].escortOf)) && field_service(i,b,soldier,pos,team,t))return;
     if(job==2)return;
     int courier=job && bankJobs[i].haul;
     int defendRun=courier && bankJobs[i].action==BANK_ESCAPE && bankJobs[i].leg==2;
@@ -1673,7 +1673,7 @@ static void bot_think(int i)
     int assisting = 0;
     {   // (2026-11-16) Follow me / Need backup (commo rose, drive.inc help_*): go to the player; there, stay round them and fight
         float hp[3]; int nearP = 0;
-        if (!courier && help_target(i, pos, hp, &nearP)) {
+        if (!courier && !(job && bankJobs[i].escortOf) && help_target(i, pos, hp, &nearP)) {
             assisting = 1;
             if (nearP) {
                 b->fwd = b->strafe = 0; b->why = "with the player (commo rose)";
@@ -1691,7 +1691,7 @@ static void bot_think(int i)
     }
     // (2026-11-16) Get In!: a bot a human called to their vehicle goes there first, fighting or not, and boards it the same way.
     float gvp[3]; const char *gname = "";
-    int calledK = courier?-1:getin_target(i, gvp, &gname);
+    int calledK = courier || (job && bankJobs[i].escortOf)?-1:getin_target(i, gvp, &gname);
     if (calledK >= 0 || (!assisting && b->targetFlag >= 0 && g_fight[i].state == CS_IDLE && !b->enemy)) {
         float vp[3]; const char *vname = "";
         int k = calledK >= 0 ? calledK : vehicle_to_take(i, pos, b->target, vp, &vname);
@@ -1946,10 +1946,10 @@ static void bot_think(int i)
     if (hold) { b->why = "waiting for a route"; b->fwd = 0; b->strafe = 0; b->turn = 0; b->progressAt = t; memcpy(b->progressPos, pos, 12); }   // (no staring at the target through a wall)
     if (b->targetFlag >= 0 && dist2d(pos, b->target) < 1.5f && fabsf(pos[1] - b->target[1]) < 1.3f && b->wp >= b->npts) b->fwd = 0;   // holding the spot
     if(!courier || defendRun){
-        if(!courier)camp_hold(i, b, soldier, pos);
+        if(!courier && !(job && bankJobs[i].escortOf))camp_hold(i, b, soldier, pos);
         combat_tick(i, b, soldier, team);
     }
-    if (!courier && !assisting && ammo_trip(i,b,soldier,team,t)) {
+    if (!courier && !(job && bankJobs[i].escortOf) && !assisting && ammo_trip(i,b,soldier,team,t)) {
         b->progressAt = b->idleAt = b->progAt = t;
         memcpy(b->progressPos,pos,12); return;
     }

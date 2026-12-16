@@ -156,10 +156,15 @@ Known limits: vehicles are not officially supported yet (off by default, driving
 play-tested in a full round); bots don't drive boats; vaults and water exits still fail sometimes (see PATCHNOTES.txt);
 Hotwire, Crosshair and Rescue still use general combat behavior.
 
-Bank Job has objective play for Blood Money and Heist. Each mode builds its own navigation
-grid on first load. The ordinary Bank Job grid and existing learned routes stay in place.
-Blood Money teams collect and deposit cash, guard their vaults, raid and escort runners.
-In Heist, police defend the breach and extraction routes. Criminals set the drill and take
-packages to active exits. The garage route follows all three ramps up to the rooftop.
-Carrier assignments are inferred. Dropped bags and crowded
-doorways can still interrupt a run. Other maps keep their previous behavior.
+Bank Job supports Blood Money and Heist. Blood Money teams collect and deposit cash,
+guard their vaults, raid and escort runners.
+
+Heist uses the live objectives on each map. On first load, the server builds a separate
+Heist navigation grid. Existing learned routes stay in place. Police guard the breach,
+interrupt break-ins and defend exits. Criminals split up for packages and extraction.
+Up to two nearby teammates escort each carrier and stay with them during the run.
+On Bank Job, the team covers the west sidewalk and uses the three garage ramps when
+the rooftop helicopter is active.
+
+Bots infer who has a package. If a handoff fails, the team can retry the search.
+Crowded doorways, dropped bags and map-specific obstacles can still interrupt runs.
