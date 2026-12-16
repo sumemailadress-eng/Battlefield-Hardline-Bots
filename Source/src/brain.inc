@@ -27,9 +27,9 @@ typedef struct Bot {
     unsigned buttons;               // BTN_* held this frame (pressed through the input-copy hook)
     float pitch;
     int doorId; ULONGLONG fixedDetourUntil, doorCheck,doorUntil,doorPressed;
-    float doorNear[3],doorFar[3],doorStance[3],doorPath[16*3]; int doorPathN,doorWp,doorRouted,doorReturning;
+    float doorNear[3],doorFar[3],doorStance[3],doorPath[16*3]; int doorPathN,doorWp,doorRouted,doorReturning,doorRetry;
     ULONGLONG openingCheck, openingUntil, crossedUntil, brFacingAt;
-    float openingNear[3], openingFar[3], crossedAt[3]; int openingIn;
+    float openingNear[3], openingFar[3], crossedAt[3]; int openingIn,doorCross;
     int brStage;                    // breaching a panel: 0 no, 1 E (door), 2 knife, 3 shots
     int brShut;                     // stage 1: still shut after the first E
     ULONGLONG brAt, brNext;         // stage start; no new breach before brNext
@@ -992,10 +992,10 @@ static const float *wall_opening(Bot *b, const float *p, const float *goal, ULON
 {
     if (t>=b->openingUntil) b->openingUntil=0;
     if (t < b->openingUntil) {
-        if (dist2d(p,b->openingFar) < 0.95f && fabsf(p[1]-b->openingFar[1]) < 1.1f) {
+        if (dist2d(p,b->openingFar) < (b->doorCross?0.55f:0.95f) && fabsf(p[1]-b->openingFar[1]) < 1.1f) {
             H->log("opening: %s crossed the passage at %.1f %.1f %.1f", (char *)b->player+OFF_PLAYER_NAME,
                    b->openingFar[0],b->openingFar[1],b->openingFar[2]);
-            b->openingUntil=0; b->openingCheck=t+850; b->crossedUntil=t+8000;
+            b->openingUntil=0;b->doorCross=0; b->openingCheck=t+850; b->crossedUntil=t+8000;
             memcpy(b->crossedAt,p,12); return NULL;
         }
         if (dist2d(p,b->openingNear)<0.8f) b->openingIn=1;
@@ -1523,6 +1523,22 @@ static void bot_think(int i)
         memcpy(b->progressPos, pos, 12);
         return;
     }
+    // Keep the switch route alive even when the main objective planner replans.
+    if (b->doorId && !b->enemy && g_fight[i].state==CS_IDLE &&
+        mapped_door_tick(b,soldier,pos,b->target,t)) return;
+    // Commit to the verified gap before a new squad order replaces the approach.
+    if(b->doorCross && (!b->openingUntil || t>=b->openingUntil))b->doorCross=0;
+    if(b->doorCross && !b->enemy && g_fight[i].state==CS_IDLE){
+        const float *step=wall_opening(b,pos,b->target,t);
+        if(step){
+            if(!foot_connector(b->openingNear,b->openingFar)){
+                b->openingUntil=0;b->doorCross=0;b->planAt=0;
+            }else{
+                b->buttons|=BTN_USE_RELEASE;
+                b->why="crossing open door";steer_towards(b,soldier,step);return;
+            }
+        }
+    }
     if (field_service(i,b,soldier,pos,team,t)) return;
     choose_target(i, b, team, pos);
     if (b->target[0] == 0 && b->target[2] == 0) { b->fwd = b->strafe = b->turn = 0; return; }
@@ -1871,7 +1887,7 @@ static void bot_think(int i)
         if (opening) { aim=opening; hold=0; b->why="walking through doorway"; }
     }
     // A door or pane in the way: open / break it before walking on (unless an enemy needs shooting first).
-    if (b->brStage || breach_start(b, pos, aim, t)) {
+    if (b->brStage || (!b->doorId && !b->openingUntil && breach_start(b, pos, aim, t))) {
         combat_tick(i, b, soldier, team);   // [combat.inc hook]
         if (!b->enemy) { b->why = "door / pane"; breach_tick(b, soldier, t); b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }
         b->brStage = 0;
@@ -1885,7 +1901,7 @@ static void bot_think(int i)
     if (b->spawnAt && t - b->spawnAt < 1200 && fabsf(wrap_pi(atan2f(aim[0] - pos[0], aim[2] - pos[2]) - soldier_yaw(soldier))) > 0.5f) { b->fwd = 0; b->strafe = 0; }
     // Walking: keep off a wall at the side (1 m rays at chest height, 45 degrees off the way it goes, every 100 ms) -
     // a sidestep away from the nearer one.
-    if (!hold && b->fwd > 0.5f && g_fight[i].state == CS_IDLE) {
+    if (!hold && !b->openingUntil && b->fwd > 0.5f && g_fight[i].state == CS_IDLE) {
         if (t >= b->sideAt) {
             b->sideAt = t + 100;
             float yaw = soldier_yaw(soldier), c[3] = { pos[0], pos[1] + 1.2f, pos[2] }, h[3], nudge = 0;
@@ -2235,6 +2251,7 @@ static void brain_tick(void)
     heli_watch_humans();
     chute_watch_humans();
     perf_part(2, &pt);
+    sample_casualties(now_ms());
     for (int i = 0; i < H->botCount; i++) {
         // (Every bot thinks every frame: thinking every other frame with 40+ bots made turning overshoot - the turn input
         // is a rate, held for two frames it turned twice as far - and movement jittered. the tester 2026-10-23.)
@@ -2242,7 +2259,7 @@ static void brain_tick(void)
         // overshoot otherwise); a bot in a vehicle holds its inputs.
         if (g_shed && ((i + H->frame) & 1)) { Bot *sb = &g_bot[i]; if (!sb->inVehicle) { sb->turn = 0; sb->pitch = 0; } continue; }
         bot_think(i);
-        if (botOutcomeAt[i] || g_descent[i].followUntil) {
+        if (revives[i].at || g_descent[i].followUntil) {
             ULONGLONG now=now_ms();
             revive_followup(i,now);
             drop_followup(i,now);
@@ -2365,6 +2382,6 @@ static int brain_buttons(void *pp, unsigned *buttons, float *pitch, float *roll,
 {
     void *player = FIELD(pp, OFF_PP_PLAYER, void *);
     for (int i = 0; i < MAX_BOTS; i++)
-        if (g_bot[i].player == player) { *buttons = g_bot[i].buttons; if (g_bot[i].boardReleaseUntil && now_ms() < g_bot[i].boardReleaseUntil) *buttons |= BTN_BOARD_RELEASE; if (g_jumpUsed[i] == 1 && now_ms() < g_mx[i].vaultUntil) *buttons &= ~BTN_JUMP; *pitch = g_bot[i].pitch; *roll = g_bot[i].roll; *yaw = g_bot[i].yawIn; *thr = g_bot[i].throttleIn; return g_bot[i].inVehicle && g_bot[i].heliPilot ? 2 : 1; }
+        if (g_bot[i].player == player) { *buttons = g_bot[i].buttons | revive_response(player); if (g_bot[i].boardReleaseUntil && now_ms() < g_bot[i].boardReleaseUntil) *buttons |= BTN_BOARD_RELEASE; if (g_jumpUsed[i] == 1 && now_ms() < g_mx[i].vaultUntil) *buttons &= ~BTN_JUMP; *pitch = g_bot[i].pitch; *roll = g_bot[i].roll; *yaw = g_bot[i].yawIn; *thr = g_bot[i].throttleIn; return g_bot[i].inVehicle && g_bot[i].heliPilot ? 2 : 1; }
     return 0;
 }

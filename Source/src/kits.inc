@@ -98,6 +98,12 @@ static const char *kit_gadget_label(int kind)
     return kind == KIT_AMMO ? "ammo" : kind == KIT_MED ? "first aid" : kind == KIT_REVIVE ? "revive equipment" : "a repair tool";
 }
 
+static int faction_revive(const char *name,int cops)
+{
+    const char *base=strrchr(name,'/');
+    return base && !_stricmp(base+1,cops?"U_Defib":"U_CR_Revive");
+}
+
 static void *kit_find_gadget(void *player, int kind, int *slot)
 {
     static const int gadgetSlots[] = {2, 5};
@@ -107,6 +113,7 @@ static void *kit_find_gadget(void *player, int kind, int *slot)
         int k = gadgetSlots[i];
         char name[128];
         if (k < slots && kit_gadget_kind(kit_asset_name(assets[k], name, sizeof name)) == kind) {
+            if (kind==KIT_REVIVE && !faction_revive(name,FIELD(player,OFF_PLAYER_TEAM,int)==1)) continue;
             *slot = i + 1;
             return assets[k];
         }
@@ -177,6 +184,7 @@ static void *kit_slot_supply(void *slotOwner, int *kindOut)
         if (base && !_strnicmp(base + 1, "fu_", 3))
             asset = kit_faction_item(asset, g_roll.cops, kind);
         if (!asset || !((UnlockAvailableFn)(H->image + RVA_UNLOCK_AVAILABLE))(g_roll.player, asset)) continue;
+        if (kind==KIT_REVIVE && !faction_revive(kit_asset_name(asset,name,sizeof name),g_roll.cops)) continue;
         if (g_roll.picked && kind != KIT_REVIVE) continue;
         if (g_roll.preferRevive && kind == KIT_REVIVE) { *kindOut = kind; return asset; }
         if (!fallback) { fallback = asset; *kindOut = kind; }
@@ -227,7 +235,7 @@ static void h_rollCustomization(void *context, void *player, void *kit)
             g_roll.cops = !_strnicmp(base + 1, "cops", 4);
             g_roll.gameSlot = 0;
             g_roll.allowRepair = index % 3 == 0;
-            g_roll.preferRevive = index % 3 == 1;
+            g_roll.preferRevive = (index / 2) % 2 == 0;
             g_roll.picked = 0;
         }
     }

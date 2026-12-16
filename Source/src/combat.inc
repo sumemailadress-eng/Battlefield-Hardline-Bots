@@ -815,7 +815,7 @@ static unsigned g_supplyDropNext;
 static int gear_support(int i, Bot *b, const float *pos, const float *target, int support, ULONGLONG t)
 {
     GearUse *g = &g_gear[i];
-    if (g->kind != GS_NONE || t < g->supplyNext) return 0;
+    if (g->kind != GS_NONE || (support!=KIT_REVIVE && t < g->supplyNext)) return 0;
     int slot;
     void *asset = kit_find_gadget(b->player, support, &slot);
     if (!asset) return 0;
@@ -849,7 +849,9 @@ static int gear_tick(int i, Bot *b, void *soldier)
     }
 
     if (e < 240) b->buttons |= g->kind == GS_LAUNCHER ? BTN_GL : g->slot == 1 ? BTN_GADGET1 : BTN_GADGET2;
-    float eye[3] = {p[0], p[1] + 1.6f, p[2]}, d = dist2d(eye, g->to);
+    int reviving=g->kind==GS_GADGET && g->support==KIT_REVIVE;
+    if(reviving)b->buttons|=BTN_CROUCH;
+    float eye[3] = {p[0], p[1] + (reviving?1.1f:1.6f), p[2]}, d = dist2d(eye, g->to);
     float yaw = soldier_yaw(soldier);
     float want = d > 0.25f ? atan2f(g->to[0] - p[0], g->to[2] - p[2]) : yaw;
     float wantEl = atan2f(g->to[1] + 1.0f + d * d / 1150.0f - eye[1], fmaxf(0.5f, d));
@@ -862,8 +864,8 @@ static int gear_tick(int i, Bot *b, void *soldier)
     if (g->kind == GS_GADGET) {
         int tool = g->support == KIT_REPAIR;
         int aligned = fabsf(wrap_pi(want - yaw)) < 0.50f && (!isfinite(el) || fabsf(wantEl - el) < 0.35f);
-        if (!g->cancelled && e >= 1150 && aligned &&
-            (!g->firedAt ? e < 4500 : t - g->firedAt < (tool ? 3000 : g->support == KIT_REVIVE ? 900 : 200))) {
+        if (!g->cancelled && e >= (g->support==KIT_REVIVE?780:1150) && (aligned || (g->support==KIT_REVIVE && g->fired)) &&
+            (!g->firedAt ? e < 4500 : t - g->firedAt < (tool ? 3000 : g->support == KIT_REVIVE ? 1350 : 200))) {
             b->buttons |= BTN_FIRE;
             if (!g->fired) {
                 radio_line(b,g->support==KIT_MED?"First aid here.":g->support==KIT_AMMO?"Ammo here.":g->support==KIT_REPAIR?"Repairing the vehicle.":"Using my revive kit.");
@@ -889,7 +891,13 @@ static int gear_tick(int i, Bot *b, void *soldier)
                 }
             }
         }
-        primaryAt = g->firedAt ? g->firedAt + (tool ? 3300 : g->support == KIT_REVIVE ? 1200 : 850) : g->at + 4500;
+        // One shorter retry for a missed pickup, with a fresh selection and release edge.
+        if(reviving && g->firedAt && !g->cancelled){
+            ULONGLONG elapsed=t-g->firedAt;
+            if(elapsed>=1800 && elapsed<2100)b->buttons|=g->slot==1?BTN_GADGET1:BTN_GADGET2;
+            if(elapsed>=2600 && elapsed<3200 && aligned)b->buttons|=BTN_FIRE;
+        }
+        primaryAt = g->firedAt ? g->firedAt + (tool ? 3300 : g->support == KIT_REVIVE ? 3650 : 850) : g->at + 4500;
         if (g->cancelled && primaryAt > t) {
             g->at = t - 4500;
             g->firedAt = 0;

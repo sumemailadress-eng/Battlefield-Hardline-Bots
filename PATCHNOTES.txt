@@ -1,6 +1,12 @@
 ThugBot patch notes
 ===================
 
+Door controls, transport drops and medic attempts
+------------------------------------------------
+- Use visible, reachable button positions, check whether a shutter actually opened and walk back through the gap.
+- Steady transports above checked drop zones and record grounded passenger positions relative to the flag.
+- Check faction and equipped gadget, remember downed positions and separate attempted revives from respawns.
+
 Vehicle recovery and match outcomes
 -----------------------------------
 - Drivers detect loops and stalls across route changes, try a nearby forward road connection and report progress after driving clear on the road.

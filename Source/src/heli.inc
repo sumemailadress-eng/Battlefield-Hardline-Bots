@@ -174,6 +174,15 @@ static int drop_site(const FlagInfo *flag, float *point)
     // Search out from the flag. Its marker can sit under rooftop equipment or beside the edge.
     static const int direction[][2] = {{1,0},{-1,0},{0,1},{0,-1},{1,1},{-1,1},{1,-1},{-1,-1}};
     float radius = fminf(26, flag->radius * 0.85f);
+    // Prefer the capture floor to an elevated penthouse roof.
+    for (int ring=0;ring<=6 && ring*2.5f<=radius;ring++) {
+        float r=ring*2.5f;
+        for (int k=0;k<(ring?12:1);k++) {
+            float a=k*0.523599f;
+            if (drop_patch(flag->pos[0]+r*sinf(a),flag->pos[2]+r*cosf(a),
+                flag->pos[1],flag->pos[1]+48,point) && fabsf(point[1]-flag->pos[1])<2.0f) return 1;
+        }
+    }
     if (drop_patch(flag->pos[0], flag->pos[2], flag->pos[1], flag->pos[1] + 48, point)) return 1;
     for (float r = fminf(5, radius); r <= radius; r += 5) {
         for (int k = 0; k < 8; k++) {
@@ -246,7 +255,10 @@ static int transport_approach(int i, void *v, int team, int flag, const float *p
     if (t < d->scanAt) return d->active;
     d->scanAt = t + 220; d->releaseAt = 0;
     if (d->issued && t - d->stableAt > 2000) {
-        d->issued = d->active = 0; d->retryAt = t + 18000;
+        // Stay over a high objective for the next rider instead of starting a new orbit.
+        d->issued = 0;
+        if(high_flag(flag))d->stableAt=0;
+        else { d->active = 0; d->retryAt = t + 18000; }
     }
     int deploySeat = -1;
     if (t < d->retryAt || dist2d(p, g_fi[flag].pos) > (d->active ? 200 : 140) ||
@@ -281,7 +293,7 @@ static void prepare_descent(int i, Bot *b, const AirDrop *d, ULONGLONG t)
 static int drop_descent(int i, Bot *b, void *soldier, const float *pos, ULONGLONG t)
 {
     DropRider *r = &g_descent[i];
-    if (!r->until || t >= r->until || r->player != b->player || (r->soldier && r->soldier != soldier) ||
+    if (!r->until || r->flag<0 || r->flag>=g_cpCount || !g_fi[r->flag].ok || t >= r->until || r->player != b->player || (r->soldier && r->soldier != soldier) ||
         dist2d(pos, r->aim) > 55 || pos[1] < r->aim[1] - 5) { r->until = 0; return 0; }
     if (!r->soldier && (!g_airAt[i] || t - g_airAt[i] > 1600 || pos[1] - r->aim[1] < 4)) {
         r->until = 0; return 0;
@@ -297,7 +309,10 @@ static int drop_descent(int i, Bot *b, void *soldier, const float *pos, ULONGLON
                 memcpy(r->touchdown,pos,12);
                 r->followUntil=t+10000;r->next=t+300;
                 r->until=0;g_airAt[i]=0;
-                bot_outcome(i,"Helicopter passenger landed on the objective's level",t);
+                const FlagInfo *fi=&g_fi[r->flag];
+                H->log("airlift: %s grounded at %.1f %.1f %.1f, flag %d horizontal %.1f vertical %+.1f",
+                       (char*)b->player+OFF_PLAYER_NAME,pos[0],pos[1],pos[2],r->flag,dist2d(pos,fi->pos),pos[1]-fi->pos[1]);
+                bot_outcome(i,in_area(pos,fi,1)?"Passenger landed inside flag radius":"Passenger landed outside flag radius",t);
                 return 0;
             }
         } else r->groundedSince=0;
@@ -596,11 +611,12 @@ static void heli_fly(int i, Bot *b, void *v, int team, ULONGLONG t, Heli *h)
     float hoverRoll = 0;
     if (hover) {
         float dx = aim[0]-p[0], dz = aim[2]-p[2], length = hypotf(dx,dz);
-        float gain = fminf(0.4f, 9.0f / fmaxf(length, 1));
+        float gain = fminf(0.20f, 7.0f / fmaxf(length, 1));
         float ax = dx*gain - c->vx, az = dz*gain - c->vz;
-        tiltWant = fmaxf(-0.33f, fminf(0.30f, -(ax*sinf(yaw) + az*cosf(yaw))*0.07f));
-        hoverRoll = fmaxf(-0.28f, fminf(0.28f, -(ax*cosf(yaw) - az*sinf(yaw))*0.07f));
-        if (dropping && !detour && length < 12) yawErr = 0;
+        tiltWant = fmaxf(-0.33f, fminf(0.30f, -(ax*sinf(yaw) + az*cosf(yaw))*0.026f));
+        // Roll on the transport responds slowly. Brake before it builds a sideways oscillation.
+        hoverRoll = fmaxf(-0.11f, fminf(0.11f, -(ax*cosf(yaw) - az*sinf(yaw))*0.027f));
+        if (dropping && !detour && length < 42) yawErr = 0;
     }
     // (the tester 2026-10-29: "helicopters crashed all around - they should go up vertically first") straight up off the pad
     // until 20 m clear of the ground (and near the cruise height) - no nose-down before that
@@ -794,7 +810,7 @@ static int heli_think(int i, Bot *b, void *v, int seat, int team)
             int coming = 0;
             const float *hp0 = veh_pos(v);
             for (int o = 0; o < H->botCount; o++) if (hp0 && o != i && !g_bot[o].inVehicle && ((g_bot[o].takingAt && t - g_bot[o].takingAt < 5000 && dist2d(g_bot[o].lastPos, hp0) < 12) || (g_bot[o].boardHeli == v && t - g_bot[o].boardHeliAt < 2000))) coming++;
-            if (coming) { h->startAt = t; return 1; }
+            if (coming && hp0 && air_below(hp0)<6 && t-h->startAt<5000) { h->startAt = t; return 1; }
         }
     }
     {   // A pilot with no control (seated through enterEntry, the helicopter answers nothing): not 3 m up after 20 s of
@@ -804,7 +820,7 @@ static int heli_think(int i, Bot *b, void *v, int seat, int team)
         if (hp) {
             if (v0[i] != v || t - h->startAt < 100) { v0[i] = v; y0[i] = hp[1]; yMax[i] = hp[1]; memcpy(p0[i], hp, 12); }
             if (hp[1] > yMax[i]) yMax[i] = hp[1];
-            if (t - h->startAt > 20000 && yMax[i] - y0[i] < 3 && dist2d(hp, p0[i]) < 5) {   // (10 s, was 20: retried sooner - the tester "4 choppers in the air")   // (not moved at all - one flying level is fine)
+            if (t - h->startAt > 20000 && yMax[i] - y0[i] < 3 && dist2d(hp, p0[i]) < 5 && air_below(hp)<6) {   // (10 s, was 20: retried sooner - the tester "4 choppers in the air")   // (not moved at all - one flying level is fine)
                 static unsigned fl; if (fl++ < 20) H->log("heli: %s has no control of the %s (not 3 m up in 20 s) - gets out", (char *)b->player + OFF_PLAYER_NAME, vehicle_name(v));
                 known_veh_skip(v, t + 15000); vehicle_exit(b, t, &g_drv[i], "no control of the helicopter"); return 1;
             }
