@@ -10,6 +10,49 @@ typedef struct ReviveFollowup {
     float origin[3],site[3];
 } ReviveFollowup;
 static ReviveFollowup revives[MAX_BOTS];
+typedef struct NativeRevive {
+    void *player,*medic;
+    ULONGLONG offered,accepted,credited;
+} NativeRevive;
+static NativeRevive nativeAid[MAX_BOTS];
+static CallHook aidObservers[3];
+
+// Observe the same gameplay notifications consumed by the Hardline scorer.
+static void aid_notice(void *msg,unsigned type,const char *name)
+{
+    typedef void (*Notice)(void*,unsigned,const char*);
+    ((Notice)(H->image+0xb0d800))(msg,type,name);
+    void *patient=NULL,*medic=NULL;
+    if(type==0x69596737u){
+        patient=FIELD(msg,0x28,void*);
+        medic=FIELD(msg,0x38,void*);
+    }else if(type==0x25b72903u || type==0x942685a2u){
+        void *gc=*(void**)(H->image+RVA_SERVER_GAME_CONTEXT);
+        void *pm=gc?FIELD(gc,OFF_GC_PLAYER_MANAGER,void*):NULL;
+        unsigned id=FIELD(msg,0x30,unsigned);
+        if(!pm || id>=FIELD(pm,0x10,unsigned))return;
+        void **players=FIELD(pm,0x928,void**);
+        patient=players?players[id]:NULL;
+    }
+    if(!patient)return;
+    for(int i=0;i<H->botCount;i++)if(H->bots[i]==patient){
+        NativeRevive *r=nativeAid+i;
+        if(r->player!=patient)*r=(NativeRevive){patient};
+        if(type==0x69596737u){r->credited=now_ms();r->medic=medic;}
+        else if(type==0x25b72903u)r->offered=now_ms();
+        else r->accepted=now_ms();
+        H->log("native aid: %s team %d patient %s",name,FIELD(patient,OFF_PLAYER_TEAM,int),(char*)patient+OFF_PLAYER_NAME);
+        break;
+    }
+}
+static void aid_start(void)
+{
+    static const unsigned eventSite[]={0x3f88cf,0x3f8ba9,0x3f8d79};
+    int installed=0;
+    for(int k=0;k<3;k++)
+        if(hook_call(aidObservers+k,eventSite[k],0xb0d800,(void*)aid_notice,32+k))installed++;
+    H->log("native aid: %d/3 notifications active",installed);
+}
 
 // A fallen player can be detached immediately. The old body is an identity
 // token only. Never read it unless the game currently attaches that soldier.
@@ -53,6 +96,7 @@ static void service_reset(void)
     memset(casualties,0,sizeof casualties);
     memset(service,0,sizeof service);
     memset(revives,0,sizeof revives);
+    memset(nativeAid,0,sizeof nativeAid);
 }
 
 static void revive_attempt(int i, ULONGLONG now)
@@ -84,13 +128,17 @@ static void revive_followup(int i, ULONGLONG now)
     if (body && body!=check->body) result="Patient returned in a new body";
     else if (now-check->at>=10000) result="Revive unconfirmed";
     else if (body && soldier_health(body)>0 && soldier_takes_input(body) && !player_in_vehicle(check->patient)) {
+        int j=0;
+        while(j<H->botCount && H->bots[j]!=check->patient)j++;
+        // Pseudo players can resume directly without a separate client acknowledgement.
+        if(j==H->botCount || nativeAid[j].player!=check->patient || nativeAid[j].offered<check->at)return;
         const float *pos=soldier_pos(body);
         if (dist2d(pos,check->site)>5 || fabsf(pos[1]-check->site[1])>3) result="Patient returned away from revive site";
         else if (!check->movingSince) { check->movingSince=now;memcpy(check->origin,pos,12); }
         else if (dist2d(pos,check->origin)>=1.5f && dist2d(pos,check->origin)<20)
             result="Revive confirmed; patient moving";
     } else check->movingSince=0;
-    if (result) { bot_outcome(i,result,now);check->at=0; }
+    if (result) { H->log("revive outcome: team %d %s %s",FIELD(check->patient,OFF_PLAYER_TEAM,int),(char*)check->patient+OFF_PLAYER_NAME,result); bot_outcome(i,result,now);check->at=0; }
 }
 // Only a bot receiving an active revive can acknowledge the prompt.
 static unsigned revive_response(void *pl)
@@ -101,7 +149,9 @@ static unsigned revive_response(void *pl)
         if(!r->at || r->patient!=pl)continue;
         void *body=bot_soldier_raw(pl);
         if(body && (body!=r->body || soldier_up(body)))return 0;
-        ULONGLONG elapsed=now_ms()-r->at;
+        int i=0;while(i<H->botCount && H->bots[i]!=pl)i++;
+        if(i==H->botCount || nativeAid[i].player!=pl || nativeAid[i].offered<r->at || nativeAid[i].accepted>=r->at)return 0;
+        ULONGLONG elapsed=now_ms()-nativeAid[i].offered;
         if(elapsed<5000)return BTN_REVIVE_INPUT | ((elapsed%500)<200?BTN_REVIVE_ACCEPT:0);
     }
     return 0;

@@ -548,12 +548,14 @@ static int fence_step(const NavGrid *g, int node, int d)
 
 int nav_fence_step(const NavGrid *g, int node, int d) { return fence_step(g, node, d); }
 
-// Connected walkable node near (x, y, z): nearest cell within a few cells, layer closest to y (NAN = lowest).
+// Connected walkable node near (x, y, z): prefer a short, level join over the deck directly overhead.
 static int nearest_node(const NavGrid *g, float x, float y, float z)
 {
     int c = nav_cell_index(g, x, z);
     if (c < 0) return -1;
     int cx = c % g->w, cz = c / g->w;
+    int foot=-1;
+    float cost=1e30f;
     for (int r = 0; r <= 4; r++) {
         int best = -1;
         float bestD = 1e30f;
@@ -568,12 +570,24 @@ static int nearest_node(const NavGrid *g, float x, float y, float z)
                     if (g_pathMask && !g_pathMask[node]) continue;
                     float d = isnan(y) ? -g->height[node] : fabsf(g->height[node] - y);
                     if (!isnan(y) && d > 3.0f) continue;   // wrong level (e.g. an overpass above the bot)
+                    if(!g_pathMask && isfinite(y)){
+                        float u,v;cell_pos(g,x2,z2,&u,&v);
+                        float dx=u-x,dz=v-z;
+                        // Half a storey is already too high for a local snap.
+                        // Stairs and ramps are traversed by connected grid edges.
+                        if(d>1.45f)continue;
+                        float score=dx*dx+dz*dz+6.25f*d*d;
+                        if(score<cost){cost=score;foot=node;}
+                        continue;
+                    }
                     if (d < bestD) { bestD = d; best = node; }
                 }
             }
         if (best >= 0) return best;
+        float limit=(r+0.5f)*g->cell;
+        if(foot>=0 && cost<=limit*limit)return foot;
     }
-    return -1;
+    return foot;
 }
 
 // True if walking straight from node a to cell of node b stays on connected nodes (for string pulling).
@@ -1378,7 +1392,7 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
         snprintf(g_lastError,sizeof g_lastError,"invalid route position/grid");return 0;
     }
     int start = nearest_node(g, sx, sy, sz), goal = nearest_node(g, tx, ty, tz);
-    if (goal < 0 && !isnan(ty)) goal = nearest_node(g, tx, NAN, tz);
+    if (g_pathMask && goal < 0 && !isnan(ty)) goal = nearest_node(g, tx, NAN, tz);
     if (start < 0 || goal < 0) {
         snprintf(g_lastError, sizeof g_lastError, "no %s node", start < 0 ? "start" : "goal");
         return 0;

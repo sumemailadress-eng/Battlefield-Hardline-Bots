@@ -95,6 +95,14 @@ static void request_finish(NavRequest *q,int success,const char *reason)
     snprintf(q->error,sizeof q->error,"%s after %d nodes",reason,q->closed);
     nav_release(q->nodes);q->nodes=NULL;q->state=3;q->lastUsed=now_ms();
 }
+// For a partial foot route, ending under the target can be farther away
+// than reaching the stairs on the correct storey.
+static float request_remaining(const NavRequest *q,const float *p)
+{
+    float flat=hypotf(p[0]-q->target[0],p[2]-q->target[2]);
+    if(q->mask || !isfinite(q->target[1]) || !isfinite(p[1]))return flat;
+    return flat+2.0f*fmaxf(0,fabsf(p[1]-q->target[1])-0.6f);
+}
 static int request_begin(NavRequest *q)
 {
     if(!q->startedAt)q->startedAt=now_ms();
@@ -102,7 +110,7 @@ static int request_begin(NavRequest *q)
     float *s=q->prefix?q->prefixPos:q->source;
     q->start=nearest_node(g,s[0],s[1],s[2]);
     q->goal=nearest_node(g,q->target[0],q->target[1],q->target[2]);
-    if(q->goal<0 && !isnan(q->target[1]))q->goal=nearest_node(g,q->target[0],NAN,q->target[2]);
+    if(q->mask && q->goal<0 && !isnan(q->target[1]))q->goal=nearest_node(g,q->target[0],NAN,q->target[2]);
     if(q->start<0 && q->mask && !q->longLegs && q->goal>=0 && !q->prefix){q->phase=3;return 1;}
     if(q->start<0 || q->goal<0){request_finish(q,0,q->start<0?"no start node":"no goal node");return 0;}
     float directDistance=hypotf(q->source[0]-q->target[0],q->source[2]-q->target[2]);
@@ -138,7 +146,7 @@ static int request_begin(NavRequest *q)
     g_searchHeapN=0;q->closed=q->popped=0;q->phase=1;q->scanNode=-1;
     q->bestNode=q->start;
     float startPos[3];node_pos(g,q->start,startPos);
-    q->bestDistance=hypotf(startPos[0]-q->target[0],startPos[2]-q->target[2]);
+    q->bestDistance=request_remaining(q,startPos);
     g_searchCost[q->start]=0;g_searchParent[q->start]=-1;g_searchStamp[q->start]=g_searchGeneration;
     heap_push(g_searchHeap,&g_searchHeapN,0,q->start);
     return 1;
@@ -229,13 +237,13 @@ static void request_advance(NavRequest *q,double deadline)
             /* Thugbot: as far as the search got - towards the goal - beats nothing (the bot plans on from there) */
             if(!q->mask && q->bestNode>=0 && q->bestNode!=q->start){
                 float p[3];node_pos(q->grid,q->bestNode,p);
-                float original=hypotf(q->source[0]-q->target[0],q->source[2]-q->target[2]);
+                float original=request_remaining(q,q->source);
                 if(original-q->bestDistance>15){q->goal=q->bestNode;q->partial=1;g_searchHeapN=0;request_prepare_output(q);return;}
             }
             request_finish(q,0,"A* expansion limit");return;
         }
         if(!q->mask){   /* Thugbot: remember the reached node nearest the goal, for a partial route (below) */
-            float p[3];node_pos(g,cur,p);float distance=hypotf(p[0]-q->target[0],p[2]-q->target[2]);
+            float p[3];node_pos(g,cur,p);float distance=request_remaining(q,p);
             if(distance<q->bestDistance){q->bestDistance=distance;q->bestNode=cur;}
         }
         if(q->mask){
@@ -245,7 +253,7 @@ static void request_advance(NavRequest *q,double deadline)
             // a 100k-node failed vehicle search while infantry waits at base.
             if(q->closed>=4096){
                 node_pos(g,q->bestNode,p);
-                float original=hypotf(q->source[0]-q->target[0],q->source[2]-q->target[2]);
+                float original=request_remaining(q,q->source);
                 if(original-q->bestDistance>12 && hypotf(p[0]-q->source[0],p[2]-q->source[2])>12){
                     q->goal=q->bestNode;q->partial=1;request_prepare_output(q);break;
                 }
@@ -295,7 +303,7 @@ static void request_advance(NavRequest *q,double deadline)
            there a bot opens the door / vaults / knifes through, and plans again. Only when that gets 8 m closer. */
         if(!q->mask && q->bestNode>=0 && q->bestNode!=q->start){
             float p[3];node_pos(q->grid,q->bestNode,p);
-            float original=hypotf(q->source[0]-q->target[0],q->source[2]-q->target[2]);
+            float original=request_remaining(q,q->source);
             if(original-q->bestDistance>8 && hypotf(p[0]-q->source[0],p[2]-q->source[2])>4){
                 q->goal=q->bestNode;q->partial=1;g_searchHeapN=0;request_prepare_output(q);
                 snprintf(q->error,sizeof q->error,"partial: goal cut off, %.0f m short",q->bestDistance);

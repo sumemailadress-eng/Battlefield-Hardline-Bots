@@ -26,8 +26,9 @@ typedef struct Bot {
     int action;                     // pseudo-player action id (1..20) pressed this frame, 0 none
     unsigned buttons;               // BTN_* held this frame (pressed through the input-copy hook)
     float pitch;
-    int doorId; ULONGLONG fixedDetourUntil, doorCheck,doorUntil,doorPressed;
-    float doorNear[3],doorFar[3],doorStance[3],doorPath[16*3]; int doorPathN,doorWp,doorRouted,doorReturning,doorRetry;
+    float doorBack[20*3];int doorBackN;ULONGLONG doorClearAt,doorLookAt;
+    int doorId,doorAccess,doorHelper,doorStandby;ULONGLONG doorWait;float accessIn[3],accessOut[3]; ULONGLONG fixedDetourUntil, doorCheck,doorUntil,doorPressed;
+    float doorNear[3],doorFar[3],doorStance[3],doorPath[20*3]; int doorPathN,doorWp,doorRouted,doorReturning,doorRetry;
     ULONGLONG openingCheck, openingUntil, crossedUntil, brFacingAt;
     float openingNear[3], openingFar[3], crossedAt[3]; int openingIn,doorCross;
     int brStage;                    // breaching a panel: 0 no, 1 E (door), 2 knife, 3 shots
@@ -1524,6 +1525,8 @@ static void bot_think(int i)
         return;
     }
     // Keep the switch route alive even when the main objective planner replans.
+    if(!b->doorId && !b->enemy && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE)
+        door_assist(b,pos,t);
     if (b->doorId && !b->enemy && g_fight[i].state==CS_IDLE &&
         mapped_door_tick(b,soldier,pos,b->target,t)) return;
     // Commit to the verified gap before a new squad order replaces the approach.
@@ -1822,11 +1825,14 @@ static void bot_think(int i)
                 const float *q = &b->path[k * 3]; float d = dist2d(pos, q);
                 if (d < nd - 1.0f && fabsf(q[1] - pos[1]) < 2.2f) { nd = d; nk = k; }
             }
-            if (nk > b->wp && nav_segment_clear(ray_cast, pos, &b->path[nk * 3]) && floor_continuous(pos, &b->path[nk * 3])) { b->wp = nk; rejoins++; }
+            if (nk > b->wp && foot_connector(pos, &b->path[nk * 3])) { b->wp = nk; rejoins++; }
             const float *w = &b->path[b->wp * 3];
-            if (dist2d(pos, w) > 15 && g_fight[i].state == CS_IDLE && !nav_segment_clear(ray_cast, pos, w)) {
+            float gap=dist2d(pos,w);
+            int stacked=gap<5 && fabsf(pos[1]-w[1])>1.4f+0.9f*gap;
+            if (g_fight[i].state == CS_IDLE && !b->doorId && !b->openingUntil &&
+                (stacked || (gap>15 && !nav_segment_clear(ray_cast,pos,w)))) {
                 if (!offSince[i]) offSince[i] = t;
-                else if (t - offSince[i] > 3000) {
+                else if (t - offSince[i] > (stacked?750:3000)) {
                     offSince[i] = 0; offReplans++; b->npts = 0; b->planAt = 0;
                     static unsigned ol; if (ol++ < 60) H->log("route: %s is %.0f m off its route with no way straight back - joins one again (%u rejoins, %u re-plans so far)", (char *)player + OFF_PLAYER_NAME, dist2d(pos, w), rejoins, offReplans);
                 }
@@ -1840,7 +1846,7 @@ static void bot_think(int i)
     if (b->npts && b->wp < b->npts) b->noRouteSince = 0;
     else if (g_nav && !g_navBuilding && (dist2d(pos, b->target) > 2.5f || fabsf(pos[1] - b->target[1]) > 1.8f)) {
         if (!b->noRouteSince) b->noRouteSince = t;
-        if (t >= b->directAt) { b->directAt = t + 400; b->directOk = nav_direct_route(g_nav, ray_cast, pos, b->target); }
+        if (t >= b->directAt) { b->directAt = t + 400; b->directOk = nav_direct_route(g_nav, ray_cast, pos, b->target) && floor_continuous(pos,b->target); }
         hold = !b->directOk;
     }
     // Waiting for its route (63 bots share one planner: after a flag changes hands 30 requests queue up and bots stood

@@ -226,8 +226,11 @@ static float g_testPitch;        // "pitch <level>": pitch input on every bot
 static float g_testYaw;          // "yawtest hook": yaw input through the hook on every bot
 static int brain_buttons(void *pp, unsigned *buttons, float *pitch, float *roll, float *yaw, float *thr);
 
+static void aid_input(void*,unsigned);
 static void h_inputCopy(void *dst, void *src)
 {
+    unsigned gearButtons=0;
+    void *gearPlayer=NULL;
     if (g_drive != DRIVE_OFF) {
         unsigned btn = g_testButtons;
         float pitch = g_testPitch, roll = 0, yaw = g_testYaw, thr = 0;
@@ -246,6 +249,7 @@ static void h_inputCopy(void *dst, void *src)
             ((InputDigital_t)(H->image+RVA_INPUT_SET_DIGITAL))(src,accept,(btn & BTN_REVIVE_ACCEPT)!=0);
         }
         if (btn & BTN_GEAR_RELEASE) {
+            gearButtons=btn;gearPlayer=FIELD((char*)dst-0x10,OFF_PP_PLAYER,void*);
             const unsigned keys=BTN_GADGET1|BTN_GADGET2|BTN_PRIMARY|BTN_FIRE;
             for (int k=0;k<BTN_COUNT;k++) if ((keys & ~btn) & (1u<<k)) {
                 track(src,kBtnHash[k],1);
@@ -273,6 +277,7 @@ static void h_inputCopy(void *dst, void *src)
         if (roll || heliOwns) { track(src, EIA_ROLL, 1); ((InputAnalog_t)(H->image + RVA_INPUT_SET_ANALOG))(src, EIA_ROLL, roll); }
     }
     o_inputCopy(dst, src);
+    if(gearPlayer)aid_input(gearPlayer,gearButtons);
 }
 
 static void probe_soldier(void)
@@ -871,6 +876,66 @@ static void unhook_vtable_slot(uintptr_t **slotRef, void *orig)
     VirtualProtect(slot, 8, old, &old);
     *slotRef = NULL;
 }
+typedef void (*AidUpdate)(void*,void*);
+static AidUpdate aidOld[3];static uintptr_t *aidSlots[3];
+// Dedicated bots have no client to report gadget contact. Pair a copied
+// charge/release with the live down-state callback for that exact soldier.
+typedef struct AidContact { void *helper,*soldier; ULONGLONG start,at,attempt; float charge; } AidContact;
+static AidContact contacts[MAX_BOTS];
+static void aid_input(void *pl,unsigned buttons){
+    for(int i=0;i<H->botCount;i++)if(pl==H->bots[i]){
+        AidContact *a=contacts+i;
+        GearUse *g=g_gear+i;
+        if(g->kind!=GS_GADGET || g->support!=KIT_REVIVE || g->cancelled || !g->firedAt)return;
+        ULONGLONG t=now_ms();
+        if(buttons&BTN_FIRE){
+            if(!a->start || a->attempt!=g->firedAt)*a=(AidContact){pl,bot_soldier(pl),t,0,g->firedAt};
+        }else if(a->start && a->helper==pl && a->attempt==g->firedAt){
+            ULONGLONG ms=t-a->start;
+            a->start=0;
+            if(ms>=500 && ms<2000){a->at=t;a->charge=fminf(1.f,ms/1340.f);}
+        }
+        return;
+    }
+}
+static int aid_down(int k,void *state){
+    void *body=FIELD(state,0x18,void*),*health=FIELD(state,0x20,void*);
+    if(!aidObservers[1].installed || !body || !health || FIELD(body,0x200,void*)!=health || FIELD(health,0x9e40,void*)!=state)return 0;
+    ULONGLONG t=now_ms();
+    for(int i=0;i<H->botCount;i++){
+        AidContact *a=contacts+i;
+        if(!a->at || t-a->at>350)continue;
+        ServiceTrip *s=service+i;GearUse *g=g_gear+i;
+        if(s->body!=body || s->kind!=KIT_REVIVE || s->until<=t || !s->used ||
+           !s->helper || s->helper!=H->bots[i] || a->helper!=s->helper || g->cancelled ||
+           g->kind!=GS_GADGET || g->support!=KIT_REVIVE || a->attempt!=g->firedAt ||
+           revives[i].patient!=s->patient || revives[i].body!=body || revives[i].at!=a->attempt)continue;
+        int j=0;while(j<H->botCount && H->bots[j]!=s->patient)j++;
+        if(j==H->botCount || !s->patient || !player_present(s->patient) || s->patient==s->helper ||
+           !player_present(s->helper) || player_in_vehicle(s->helper))continue;
+        Casualty *c=casualty_for(s->patient,t);
+        if(!c || c->body!=body || c->down>a->attempt || c->team!=FIELD(s->helper,OFF_PLAYER_TEAM,int) ||
+           (nativeAid[j].player==s->patient && nativeAid[j].offered>=c->down))continue;
+        void *med=bot_soldier(s->helper);int slot;
+        if(!med || med!=a->soldier || !g->asset || kit_find_gadget(s->helper,KIT_REVIVE,&slot)!=g->asset || slot!=g->slot)continue;
+        const float *p=soldier_pos(med),*q=soldier_pos(body);
+        float eye[3]={p[0],p[1]+1.1f,p[2]},low[3]={q[0],q[1]+.25f,q[2]},high[3]={q[0],q[1]+1.7f,q[2]};
+        if(!(dist2d(p,q)<1.8f && fabsf(p[1]-q[1])<1.1f) || !clear_line(eye,low) || !clear_line(low,high))continue;
+        a->at=0;
+        H->log("revive contact: team %d %s -> %s gap %.2f charge %.2f",c->team,(char*)s->helper+OFF_PLAYER_NAME,(char*)s->patient+OFF_PLAYER_NAME,dist2d(p,q),a->charge);
+        ((void (*)(void*,void*,float))(H->image+0x1775fe0))(body,s->helper,a->charge);
+        return FIELD(health,0x9e40,void*)!=state;
+    }
+    return 0;
+}
+static void aidUpdate1(void *s,void *dt){if(!aid_down(1,s))aidOld[1](s,dt);}
+static void aidUpdate2(void *s,void *dt){if(!aid_down(2,s))aidOld[2](s,dt);}
+static void aid_install(void){
+    hook_vtable_slot(&aidSlots[1],0x23b1180,0x469b70,(void*)aidUpdate1,(void**)&aidOld[1]);
+    hook_vtable_slot(&aidSlots[2],0x23b12e0,0x469b00,(void*)aidUpdate2,(void**)&aidOld[2]);
+}
+
+
 
 __declspec(dllexport) int thugbot_init(ThugbotHost *host)
 {
@@ -903,6 +968,7 @@ __declspec(dllexport) int thugbot_init(ThugbotHost *host)
         int h2 = hook_vtable_slot(&g_vehDmgSlotB, RVA_VEH_ON_DAMAGE_B_VT, RVA_VEH_ON_DAMAGE_B, (void *)h_vehDmgB, (void **)&o_vehDmgB);
         H->log("dmg: vehicle damage measuring %s", h1 && h2 ? "on" : "only partly on");
     }
+    aid_start();aid_install();
     int ctfHook = hook_vtable_slot(&g_ctfSlot, CTF_MSG_VT_SLOT, CTF_MSG_FN, (void *)h_ctfOnMsg, (void **)&o_ctfOnMsg);
     if (H->levelKey[0]) strcpy(g_levelKey, H->levelKey);
     nav_set_hit_classifier(nav_hit_class);
@@ -1025,6 +1091,8 @@ __declspec(dllexport) void thugbot_shutdown(void)
     unhook_call(&g_hookCopy);
     unhook_call(&g_hookSpawn);
     unhook_call(&g_hookOrderGame); unhook_call(&g_hookOrderPlayer);
+    for(int k=0;k<3;k++)if(aidSlots[k])unhook_vtable_slot(aidSlots+k,(void*)aidOld[k]);
+    for(int k=0;k<3;k++)unhook_call(aidObservers+k);
     unhook_call(&g_hookRollCustomization); unhook_call(&g_hookBuildUnlocks);
     weapscan_stop();
     unhook_vtable_slot(&g_onDamageSlot, (void *)o_onDamage); if (g_vehDmgSlotH) unhook_vtable_slot(&g_vehDmgSlotH, (void *)o_vehDmgH); if (g_vehDmgSlotB) unhook_vtable_slot(&g_vehDmgSlotB, (void *)o_vehDmgB);
