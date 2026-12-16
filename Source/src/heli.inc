@@ -406,7 +406,8 @@ static int transport_detour(HeliCtl *c, const float *p, float *aim, int flag, UL
 
 static void transport_objective(int i, Bot *b, HeliCtl *c, void *v, int team, const float *pos, ULONGLONG t)
 {
-    if (b->targetFlag < 0) return;
+    // A temporary non-flag squad destination must not cancel a loaded
+    // transport's final approach. Explicit squad flag orders still win below.
     if (t >= c->roofCheckAt) {
         c->roofCheckAt = t + 1500; c->roofOrder = 0;
         int seat;
