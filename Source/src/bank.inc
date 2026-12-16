@@ -5,7 +5,7 @@ typedef struct BankJob {
     int team, role, action, haul, load, leg;
     ULONGLONG since, until, last, report, blocked;
     float point[3], local[sizeof(((Bot *)0)->doorPath) / sizeof(float)];
-    int count, index, garage;
+    int count, index, garage, escortOf;
     float step[3];
     ULONGLONG walkUntil;
     ULONGLONG localAt;
@@ -124,6 +124,21 @@ static void bank_scan(ULONGLONG t)
     for (int a = 0; a < 2; a++) {
         BagRoute *r = bagRoute + a;
         if (r->runner && t - r->last > 1600) {
+            // Door and vault interactions can own several seconds of movement.
+            // A live carrier still has its package during those ticks.
+            int k = r->runner - 1;
+            if (k >= 0 && k < H->botCount) {
+                BankJob *lead = bankJobs + k;
+                if (lead->haul && lead->load == a && lead->until > t && lead->player &&
+                    lead->player == H->bots[k] && lead->life && bot_soldier(lead->player) == lead->life) {
+                    const float *at = player_pos(lead->player);
+                    if (at) {
+                        r->last = t;
+                        memcpy(r->pos, at, 12);
+                        continue;
+                    }
+                }
+            }
             r->runner = 0;
             if (dist2d(r->pos, bankState.out) > 4)
                 r->dropUntil = t + 35000;
@@ -179,7 +194,9 @@ static int bank_approach(BankJob *j, Bot *b, void *life, const float *p, const f
 // Keep the lap independent of the bot's horizontal distance to the helipad.
 static const float *garage_route(BankJob *j, const float *p, ULONGLONG t)
 {
-    static const float entry[3] = {17, 64.3f, -81.8f};
+    // The central frontage has a waist-high barrier, even where the
+    // coarse grid suggests a link. Approach the open east vehicle bay.
+    static const float entry[3] = {34, 64.4f, -76}, apron[3] = {39, 64.2f, -69};
     static const float lap[][3] = {{30, 0, -82}, {30, 0, -99},   {24, .7f, -99},
                                    {16, 3, -99}, {6, 5.1f, -99}, {6, 5.1f, -83}};
     if (p[1] > 79.35f && p[2] < -72 && (p[2] > -90 || (j->garage == 19 && p[2] > -94)) && p[0] > 0 &&
@@ -196,8 +213,12 @@ static const float *garage_route(BankJob *j, const float *p, ULONGLONG t)
         j->walkUntil = t + 6000;
     }
     if (!j->garage) {
-        if (dist2d(p, entry) > 5 && !(p[0] > 3 && p[0] < 37 && p[2] < -77 && p[2] > -103))
+        int indoors = p[0] > 2 && p[0] < 37 && p[2] < -73.5f && p[2] > -103;
+        if (!indoors) {
+            if (p[2] > -71.5f && dist2d(p, apron) > 4 && !(p[0] > 34 && p[0] < 40 && p[2] < -67))
+                return apron;
             return entry;
+        }
         int floor = p[1] > 73.9f ? 2 : p[1] > 68.8f ? 1 : 0;
         j->garage = 1 + 6 * floor;
     }
@@ -309,6 +330,9 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
         } else if (open) {
             // Only one runner per table. The HUD markers stay at home after pickup.
             int freeBag[2] = {bankState.bags[0], bankState.bags[1]};
+            for (int a = 0; a < 2; a++)
+                if (bagRoute[a].runner && bagRoute[a].runner != i + 1)
+                    freeBag[a] = 0;
             for (int k = 0; k < H->botCount; k++) {
                 BankJob *other = bankJobs + k;
                 if (k != i && other->team == 2 && other->player == H->bots[k] && t - other->last < 2200 &&
@@ -351,6 +375,7 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
             goal = bankState.exit && bankState.out[2] < 0 ? northScreen : screen[slot];
         act = BANK_GUARD;
     }
+    j->escortOf = 0;
     if (!j->haul && ((mode == 1 && role >= 55 && role < 78) ||
                      (mode == 2 && team == 2 && act == BANK_GUARD && role >= 50 && role < 83))) {
         for (int k = 0; k < H->botCount; k++) {
@@ -360,6 +385,19 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
                 continue;
             const float *q = player_pos(lead->player);
             if (q && (mode == 1 || q[0] > 43 || q[2] > 20 || q[2] < -12) && dist2d(p, q) < 28) {
+                if (mode == 2) {
+                    // A close escort needs enough space to stop before reaching
+                    // the carrier. Keep the other guards at their assigned posts.
+                    int assigned = 0;
+                    for (int a = 0; a < H->botCount; a++) {
+                        BankJob *mate = bankJobs + a;
+                        if (mate->escortOf == k + 1 && mate->player == H->bots[a] && t - mate->last < 1200)
+                            assigned++;
+                    }
+                    if (assigned >= 2 || fabsf(q[1] - p[1]) > 2.5f)
+                        continue;
+                    j->escortOf = k + 1;
+                }
                 goal = q;
                 act = BANK_ESCORT;
                 break;
@@ -379,6 +417,11 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
     if (mode == 2 && inside && act == BANK_ESCAPE && dist2d(p, entrance) < 5) {
         if (!j->blocked)
             j->blocked = t;
+        // A crowd can pin the runner against the lip of the open vault.
+        // Pulse jump locally after a sustained delay, never on a moving approach.
+        ULONGLONG delay = t - j->blocked;
+        if (delay > 2400 && (delay - 2400) % 3200 < 580 && dist2d(p, entrance) < 3.9f)
+            b->buttons |= BTN_JUMP;
         if (!bankState.knownBreach && t - j->blocked > 14000) {
             bankState.side = !bankState.side;
             j->blocked = 0;
@@ -496,6 +539,17 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
             return 2;
         }
         return 1;
+    }
+    if (mode == 2 && act == BANK_ESCORT && close && d < 5.5f) {
+        b->fwd = b->strafe = 0;
+        b->progressAt = b->idleAt = t;
+        if (d < 2.4f) {
+            float away[3] = {2 * p[0] - goal[0], p[1], 2 * p[2] - goal[2]};
+            if (foot_connector(p, away))
+                steer_towards(b, life, away);
+        }
+        combat_tick(i, b, life, team);
+        return 2;
     }
     if (act == BANK_GUARD || act == BANK_ESCORT) {
         if (close && d < (act == BANK_GUARD ? 5 + (b->seed % 5) : 4) && !b->enemy && foot_connector(p, goal)) {
