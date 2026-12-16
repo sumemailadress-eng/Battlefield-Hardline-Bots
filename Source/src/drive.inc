@@ -46,6 +46,10 @@ static int solid_wall(const float *c0, float dx, float dz, float from, float to,
     return n == 2;
 }
 typedef struct Drive {
+    MotionMemory journey;
+    ULONGLONG recoveryAt;
+    float recoveryFrom[3], recoveryRoad[3];
+    int followingRecovery;
     float watchWaypoint[3], watchPos[3], watchDistance, watchYaw, watchArc, watchTravel;
     ULONGLONG watchAt, alternateRoadUntil, jamUntil; float jam[3];
     float merge[3];ULONGLONG mergeUntil;
@@ -928,6 +932,78 @@ static int climbing_towards(const float *last, const float *pos, const float *wa
 }
 
 static void route_queue(int i, Bot *b, Drive *d, void *v, const float *vp, ULONGLONG t);   // below
+static int drawn_bypass(Bot *b, const float *pos, const float *block, float yaw);
+
+static void drive_recovery_result(int i, Bot *b, Drive *d, const float *pos, ULONGLONG t)
+{
+    if (!d->recoveryAt) return;
+    if (t - d->recoveryAt > 55000) {
+        bot_outcome(i, "Road recovery timed out", t);
+        d->recoveryAt = 0;
+        return;
+    }
+    if (!d->onNet || b->wp < 0 || b->wp >= b->npts) { d->followingRecovery = 0; return; }
+    const float *next = b->path + 3 * b->wp;
+    const float *previous = b->wp ? next - 3 : next;
+    float dx = next[0] - previous[0], dz = next[2] - previous[2], len2 = dx * dx + dz * dz;
+    float u = len2 > 0.01f ? ((pos[0] - previous[0]) * dx + (pos[2] - previous[2]) * dz) / len2 : 0;
+    u = fmaxf(0, fminf(1, u));
+    float along[3] = {previous[0] + dx*u, previous[1] + (next[1] - previous[1])*u, previous[2] + dz*u};
+    if (dist2d(pos, along) > 5 || fabsf(pos[1] - along[1]) > 2.5f) { d->followingRecovery = 0; return; }
+    if (!d->followingRecovery) {
+        d->followingRecovery = 1;
+        memcpy(d->recoveryRoad, pos, 12);
+    } else if (dist2d(pos, d->recoveryRoad) >= 30 && dist2d(pos, d->recoveryFrom) >= 30) {
+        bot_outcome(i, "Recovered and drove 30 m on the road", t);
+        d->recoveryAt = 0;
+    }
+}
+
+static int drive_journey(int i, Bot *b, Drive *d, void *v, const float *pos, ULONGLONG t)
+{
+    drive_recovery_result(i, b, d, pos, t);
+    if (d->queueing || (d->yield && d->yieldSince && t - d->yieldSince < 8000)) {
+        d->journey.count = 0;
+        return 0;
+    }
+    if (fabsf(d->lastFwd) < 0.25f && d->speed < 0.7f && t >= d->reverseUntil) return 0;
+    int issue = motion_record(&d->journey, pos, t, 0);
+    if (!issue || b->wp < 0 || b->wp >= b->npts) return 0;
+    if (!d->recoveryAt) {
+        d->recoveryAt = t;
+        memcpy(d->recoveryFrom, pos, 12);
+    }
+    d->followingRecovery = 0;
+    const float *point = b->path + 3 * b->wp;
+    float block[3]; memcpy(block, point, 12);
+    float yaw = drive_yaw(d, v, t);
+    if (dist2d(pos, block) < 5 || dist2d(pos, block) > 18) {
+        block[0] = pos[0] + 6.0f * sinf(yaw);
+        block[1] = pos[1];
+        block[2] = pos[2] + 6.0f * cosf(yaw);
+    }
+    bot_outcome(i, issue == MOTION_LOOP ? "Road loop detected; finding another approach" : "Vehicle stalled; finding another approach", t);
+    if (drawn_bypass(b, pos, block, yaw)) {
+        d->reverseUntil = d->cornerUntil = d->watchAt = 0;
+        d->onNet = 1;
+        d->queueAt = t + 150;
+        H->log("drive recovery: %s connected to a different drawn lane", (char *)b->player + OFF_PLAYER_NAME);
+    } else {
+        memcpy(d->failedStart, block, 12);
+        memcpy(d->jam, block, 12);
+        d->retryStartUntil = d->alternateRoadUntil = d->jamUntil = t + 14000;
+        d->onNet = d->onLine = d->finalRun = 0;
+        d->roadGoal[0] = 0;
+        b->npts = b->wp = 0;
+        b->planAt = 0;
+        nav_cancel_path(i);
+    }
+    d->progressAt = t;
+    memcpy(d->progressPos, pos, 12);
+    b->fwd = d->speed > 3 ? -0.5f : 0;
+    b->why = "finding another road approach";
+    return 1;
+}
 // A bot whose attached controllable is a vehicle. Returns 1 when it handled the bot.
 static float drive_slot_room(const float *vp, float yaw, float nose, float width, int dir)
 {
@@ -1091,6 +1167,8 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
         if (coming) { d->progressAt = t; memcpy(d->progressPos, vp, 12); return 1; }
         if (t - d->startAt < 8000 && squad_coming(i, v, vp, t)) { b->why = "waiting for its squad"; d->progressAt = t; memcpy(d->progressPos, vp, 12); return 1; }   // (squad_board_call: up to 8 s)
     }
+    if (!pickup && drive_journey(i, b, d, v, vp, t)) return 1;
+    if (pickup) d->journey.count = 0;
     if (drive_leave_slot(b, d, v, vp, t)) return 1;
     if (!pickup && !d->finalRun && b->targetFlag >= 0 && toTarget < 150 && (b->wp >= b->npts) && d->roadGoal[0] != 0 && dist2d(vp, d->roadGoal) < 8) { d->finalRun = 1; d->finalAt = t; d->finalChkAt = 0; }
     // The last stretch: the road or route gets no closer, the flag is under 150 m. Straight at it over open ground, not fast, until a wall, a drop or no headway
@@ -1597,7 +1675,7 @@ static int bypass_blocked(const float *a,const float *z,const float *block,float
     return fabsf(a[1]+u*(z[1]-a[1])-block[1])<2.8f &&
         hypotf(a[0]+u*dx-block[0],a[2]+u*dz-block[2])<radius;
 }
-static int drawn_bypass(Bot *b,const float *pos,const float *block)
+static int drawn_bypass(Bot *b, const float *pos, const float *block, float yaw)
 {
     if(!g_vgN || !g_vgLinks || b->wp>=b->npts)return 0;
     int rejoin=b->wp;
@@ -1605,13 +1683,27 @@ static int drawn_bypass(Bot *b,const float *pos,const float *block)
           bypass_blocked(b->path+3*rejoin,b->path+3*rejoin,block,5)))rejoin++;
     if(rejoin>=b->npts)return 0;
     const float *goal=b->path+3*rejoin;
-    int end=-1,start=-1;float endDist=2.2f,startDist=18;
+    int end=-1,start=-1;float endDist=2.2f;
+    float forwardX=sinf(yaw), forwardZ=cosf(yaw);
+    int joins[6];float costs[6];
+    for (int j=0;j<6;j++) { joins[j]=-1;costs[j]=24; }
     for(int k=0;k<g_vgN;k++){
         const float *p=g_vgP[k];float d=dist2d(pos,p),e=dist2d(goal,p);
         if(e<endDist && fabsf(goal[1]-p[1])<1.5f){end=k;endDist=e;}
-        if(d<startDist && fabsf(p[1]-pos[1])<2 && !bypass_blocked(pos,p,block,4) && vnet_join_clear(pos,p)){start=k;startDist=d;}
+        if (d > 18 || fabsf(p[1]-pos[1]) >= 2 || bypass_blocked(pos,p,block,4)) continue;
+        float forward=(p[0]-pos[0])*forwardX+(p[2]-pos[2])*forwardZ;
+        if (forward < -2) continue;
+        float score=d + (d > 0.5f ? 6.0f*(1.0f-forward/d) : 1.0f);
+        for (int j=0;j<6;j++) if (score < costs[j]) {
+            for (int q=5;q>j;q--) { joins[q]=joins[q-1];costs[q]=costs[q-1]; }
+            joins[j]=k;costs[j]=score;break;
+        }
     }
-    if(start<0 || end<0 || start==end)return 0;
+    if (end<0) return 0;
+    for (int j=0;j<6 && joins[j]>=0;j++) {
+        if (joins[j]!=end && vnet_join_clear(pos,g_vgP[joins[j]])) { start=joins[j];break; }
+    }
+    if (start<0) return 0;
     static int parent[VG_MAX],open[VG_MAX];
     for(int k=0;k<g_vgN;k++)parent[k]=-1;
     int n=1;open[0]=start;parent[start]=start;
@@ -1685,7 +1777,7 @@ static void route_queue(int i, Bot *b, Drive *d, void *v, const float *vp, ULONG
     if (gap >= 11.5f) { d->queueSince = d->blockStillSince = 0; return; }
     if (blockSpeed > 1.5f) d->blockStillSince = 0; else if (!d->blockStillSince) d->blockStillSince = t;
     if (d->blockStillSince && t - d->blockStillSince > (parked ? 5000u : 20000u)) {
-        if(block && drawn_bypass(b,vp,block)){
+        if(block && drawn_bypass(b,vp,block,drive_yaw(d,v,t))){
             d->queueSince=d->blockStillSince=0;d->queueGap=99;d->passUntil=t+450;
             b->why="taking side street";return;
         }

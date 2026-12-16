@@ -477,6 +477,7 @@ static int objective_target(int i, Bot *b, int team, const float *pos)
         if (camp_target(i, b, team, pos)) return 1;
         return objective_flags(i, b, team, pos);
     }
+    if (tdm_mode() && !b->inVehicle && tdm_hunt(i,b,team,pos)) return 1;
     return objective_hunt(i, b, team, pos);
 }
 

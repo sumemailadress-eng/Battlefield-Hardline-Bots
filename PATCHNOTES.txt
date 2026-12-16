@@ -1,6 +1,13 @@
 ThugBot patch notes
 ===================
 
+Vehicle recovery and match outcomes
+-----------------------------------
+- Drivers detect loops and stalls across route changes, try a nearby forward road connection and report progress after driving clear on the road.
+- Infantry check their footing after steering and detour around repeated obstructions. Team Deathmatch bots choose movement goals inside the map's arena.
+- Replay reports confirmed boarding, helicopter landing and follow-up, mechanic returns and observed patient recovery. Older recordings still play.
+- Helicopters leave a close attack pass before turning back. Swimmers retry shore approaches that suit their elevation. Automatic saves and report generation run on separate frames.
+
 Launcher and legacy controls
 ----------------------------
 - Both launchers read the installed multiplayer map catalog independently of the rotation.

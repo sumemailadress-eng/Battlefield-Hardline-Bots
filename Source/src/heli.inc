@@ -134,7 +134,12 @@ typedef struct AirDrop {
 } AirDrop;
 static AirDrop g_drop[MAX_BOTS];
 static struct { void *vehicle, *player; ULONGLONG at; } g_ledgeRider[MAX_BOTS];
-typedef struct DropRider { void *player, *soldier; int flag; float aim[3]; ULONGLONG until; } DropRider;
+typedef struct DropRider {
+    void *player, *soldier;
+    int flag;
+    float aim[3], touchdown[3];
+    ULONGLONG until, followUntil, next, groundedSince;
+} DropRider;
 static DropRider g_descent[MAX_BOTS];
 
 static void airlift_reset(void)
@@ -263,7 +268,11 @@ static int transport_approach(int i, void *v, int team, int flag, const float *p
 static void prepare_descent(int i, Bot *b, const AirDrop *d, ULONGLONG t)
 {
     DropRider *r = &g_descent[i];
-    if (r->player != b->player || t >= r->until) H->log("airlift: %s releasing over flag %d", (char *)b->player + OFF_PLAYER_NAME, d->flag);
+    if (r->player != b->player || t >= r->until || r->flag != d->flag) {
+        memset(r,0,sizeof *r);
+        H->log("airlift: %s releasing over flag %d", (char *)b->player + OFF_PLAYER_NAME, d->flag);
+        bot_outcome(i,"Helicopter drop requested",t);
+    }
     r->player = b->player; r->soldier = NULL; r->flag = d->flag; r->until = t + 18000;
     memcpy(r->aim, d->aim, sizeof r->aim); memcpy(b->target, d->aim, sizeof r->aim);
     b->attackFlag = d->flag + 1; b->attackChooseAt = t + 45000;
@@ -279,18 +288,64 @@ static int drop_descent(int i, Bot *b, void *soldier, const float *pos, ULONGLON
     }
     r->soldier = soldier;
     float below = air_below(pos);
-    if (below < 2 && fabsf(pos[1] - r->aim[1]) < 3) {
-        H->log("airlift: %s landed %.1f m from drop point for flag %d", (char *)b->player + OFF_PLAYER_NAME, dist2d(pos,r->aim), r->flag);
-        r->until = 0; g_airAt[i] = 0; return 0;
-    }
+    const float *velocity=(const float *)((char *)soldier+OFF_SOLDIER_VELOCITY);
+    if (below<1.35f && fabsf(velocity[1])<2.0f && fabsf(pos[1]-r->aim[1])<2.5f) {
+        float above[3]={pos[0],pos[1]+0.45f,pos[2]}, belowFeet[3]={pos[0],pos[1]-1.4f,pos[2]}, contact[3];
+        if (ray_cast(above,belowFeet,contact,NULL) && !last_hit_is_water()) {
+            if (!r->groundedSince) r->groundedSince=t;
+            if (t-r->groundedSince>=250) {
+                memcpy(r->touchdown,pos,12);
+                r->followUntil=t+10000;r->next=t+300;
+                r->until=0;g_airAt[i]=0;
+                bot_outcome(i,"Helicopter passenger landed on the objective's level",t);
+                return 0;
+            }
+        } else r->groundedSince=0;
+    } else r->groundedSince=0;
     parachute_fall(i, b, soldier, pos, t, r->aim);
     b->why = "parachuting to flag"; b->strafe = 0; b->fwd = dist2d(pos,r->aim) > 3 ? 1.0f : 0.0f;
     b->turn = turn_input(soldier_yaw(soldier),atan2f(r->aim[0]-pos[0],r->aim[2]-pos[2]),2);
     return 1;
 }
+static void drop_followup(int i, ULONGLONG t)
+{
+    DropRider *drop=g_descent+i;
+    if (!drop->followUntil || t<drop->next) return;
+    drop->next=t+300;
+    Bot *b=g_bot+i;
+    void *body=b->player==drop->player?bot_soldier(b->player):NULL;
+    if (body!=drop->soldier || !body || player_in_vehicle(b->player)) {
+        drop->followUntil=0;
+        bot_outcome(i,"Helicopter delivery interrupted after landing",t);
+        return;
+    }
+    if (drop->flag>=0 && drop->flag<g_cpCount && g_fi[drop->flag].ok) {
+        const float *pos=soldier_pos(body), *flag=g_fi[drop->flag].pos;
+        float oldDistance=dist2d(drop->touchdown,flag), distance=dist2d(pos,flag);
+        int onFlag=distance<fminf(18,g_fi[drop->flag].radius) && fabsf(pos[1]-flag[1])<2.5f;
+        int advancing=dist2d(pos,drop->touchdown)>2 && distance<oldDistance-1.2f &&
+            fabsf(pos[1]-drop->touchdown[1])<2.5f && air_below(pos)<1.35f;
+        if (onFlag || advancing) {
+            drop->followUntil=0;
+            bot_outcome(i,onFlag?"Helicopter passenger reached the flag":"Helicopter passenger advanced toward the flag",t);
+            return;
+        }
+    }
+    if (t>=drop->followUntil) {
+        drop->followUntil=0;
+        bot_outcome(i,"Helicopter delivery unconfirmed after landing",t);
+    }
+}
+
 static int gun_seat_side(void *v, int prev);   // gunner_heli.inc
 typedef struct HeliCtl { void *gunTarget; ULONGLONG gunSince,gunClear; int pivot, detourFlag, detourSide; float detour[3]; ULONGLONG courseAt, detourUntil; int roofOrder; ULONGLONG roofCheckAt; int orbit, orbitSide; ULONGLONG orbitAt; ULONGLONG breakUntil, gndAt, obsAt, scanAt; int gndHit, obsBlocked; float gndY, obsTop; void *tgt; float rateYaw, yawRate; ULONGLONG rateAt; float sign[3], acc[3], prev[3]; ULONGLONG winAt, lastAt; float lastY, vy, lastX, lastZ, vx, vz; int flips[3]; } HeliCtl;
 static HeliCtl g_hctl[MAX_BOTS];
+typedef struct AttackPass {
+    void *vehicle;
+    ULONGLONG flight, started, ending, probeAfter;
+    float exit[3];
+} AttackPass;
+static AttackPass attackPass[MAX_BOTS];
 static int flight_lane_clear(const float *p, float yaw, float distance)
 {
     float fx = sinf(yaw), fz = cosf(yaw);
@@ -435,6 +490,33 @@ static void heli_fly(int i, Bot *b, void *v, int team, ULONGLONG t, Heli *h)
     if (groundRun) {
         if (t >= c->breakUntil && (dist < 45 || agl < 16)) c->breakUntil = t + 3500;
         want = t < c->breakUntil ? ground + 55 : fmaxf(aim[1] + 30, ground + 28);
+    }
+    AttackPass *pass=attackPass+i;
+    if (pass->vehicle!=v || pass->flight!=h->startAt) {
+        memset(pass,0,sizeof *pass);pass->vehicle=v;pass->flight=h->startAt;
+    }
+    if (groundRun && agl>12 && t-h->startAt>5000 && dist<155) {
+        if (!pass->started && t>=pass->ending) pass->started=t;
+        if (pass->started && t>=pass->probeAfter && (dist<39 || p[1]-aim[1]>dist*0.70f || t-pass->started>6800)) {
+            pass->probeAfter=t+1400;
+            static const float offsets[]={0.45f,-0.45f,1.05f,-1.05f,1.75f,-1.75f};
+            for (int k=0;k<6;k++) {
+                float bearing=yaw+offsets[(i&1)?k^1:k];
+                if (!flight_lane_clear(p,bearing,62)) continue;
+                pass->exit[0]=p[0]+sinf(bearing)*75;
+                pass->exit[1]=fmaxf(p[1]+5,ground+48);
+                pass->exit[2]=p[2]+cosf(bearing)*75;
+                pass->ending=t+5200;
+                break;
+            }
+            pass->started=0;
+        }
+    } else if (!groundRun) pass->started=0;
+    if (attack && !airTarget && t<pass->ending && dist2d(p,pass->exit)>13) {
+        memcpy(aim,pass->exit,12);
+        dist=dist2d(p,aim);want=fmaxf(aim[1],ground+36);
+        firing=groundRun=0;
+        b->why="leaving helicopter attack pass";
     }
     int dropping = !attack && transport_approach(i, v, team, b->targetFlag, p, c->vx, c->vy, c->vz, t);
     if (dropping) {

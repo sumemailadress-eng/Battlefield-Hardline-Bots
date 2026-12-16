@@ -394,6 +394,7 @@ typedef struct Fight {
     void *soldier;
     int state;
     void *target;                // enemy ServerPlayer*
+    unsigned otherContacts;
     ULONGLONG seenAt, firstSeenAt, lookAt, burstEnd, pauseEnd, stateAt, dodgeEnd, peekEnd, peekNext, coverNext;
     float threat[3], goal[3];
     float hp, hpPrev;
@@ -455,9 +456,8 @@ static void *pick_enemy(int i, Fight *f, void *soldier, int team, float *distOut
     }
     f->lookAt = t + (H->botCount > 40 ? 180 : 120) + (i % 4) * 10;   // (60 bots: looks a little less often - the server was 85% busy)
     void *best = NULL; float bestD = 0;
-    // Candidates in range and view, nearest first; rays for the nearest 8. (The ray budget used to go to whoever came
-    // first in the server's player list: with 32 players, a human standing right next to a bot was often never
-    // looked at - "they ran past me".)
+    // Keep the strongest contacts first. In a crowd, rotate the last two checks
+    // so the same blocked sightlines cannot consume every look.
     struct { void *pl; float score, d; } c[64];
     int nc = 0;
     for (int j = 0; j < g_playerCount && nc < 64; j++) {
@@ -472,12 +472,14 @@ static void *pick_enemy(int i, Fight *f, void *soldier, int team, float *distOut
     }
     for (int rays = 0; rays < 8 && rays < nc; rays++) {
         int m = rays;
-        for (int k = rays + 1; k < nc; k++) if (c[k].score < c[m].score) m = k;
-        if (m != rays) { void *tp = c[m].pl; float ts = c[m].score, td = c[m].d; c[m] = c[rays]; c[rays].pl = tp; c[rays].score = ts; c[rays].d = td; }
+        if (nc > 8 && rays >= 6) m = 6 + f->otherContacts++ % (unsigned)(nc - 6);
+        else for (int k = rays + 1; k < nc; k++) if (c[k].score < c[m].score) m = k;
+        if (m != rays && (nc <= 8 || rays < 6)) { void *tp = c[m].pl; float ts = c[m].score, td = c[m].d; c[m] = c[rays]; c[rays].pl = tp; c[rays].score = ts; c[rays].d = td; }
+        int chosen=nc>8 && rays>=6?m:rays;
         g_seenInRange++;
-        int part = sees(eye, soldier_pos(bot_soldier(c[rays].pl)));
+        int part = sees(eye, soldier_pos(bot_soldier(c[chosen].pl)));
         if (!part) { g_seenBlocked++; continue; }
-        best = c[rays].pl; bestD = c[rays].d; f->aimH = part == 2 ? 1.5f : 1.15f;
+        best = c[chosen].pl; bestD = c[chosen].d; f->aimH = part == 2 ? 1.5f : 1.15f;
         break;
     }
     f->visible = best != NULL;
@@ -827,6 +829,7 @@ static int gear_support(int i, Bot *b, const float *pos, const float *target, in
     memcpy(g->to, target ? target : pos, 12);
     return 1;
 }
+static void revive_attempt(int i, ULONGLONG now);
 static int gear_tick(int i, Bot *b, void *soldier)
 {
     GearUse *g = &g_gear[i];
@@ -866,6 +869,7 @@ static int gear_tick(int i, Bot *b, void *soldier)
                 radio_line(b,g->support==KIT_MED?"First aid here.":g->support==KIT_AMMO?"Ammo here.":g->support==KIT_REPAIR?"Repairing the vehicle.":"Using my revive kit.");
                 g->fired = 1;
                 g->firedAt = t;
+                if (g->support==KIT_REVIVE) revive_attempt(i,t);
                 g->supplyNext = t + (tool ? 6500 : 18000);
                 char name[128];
                 if (g_supplyDrops++ < 80) H->log("supply: %s uses %s in gadget %d", (char *)b->player + OFF_PLAYER_NAME,

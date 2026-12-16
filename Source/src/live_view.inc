@@ -89,7 +89,16 @@ static void live_snapshot(void)
         live_string(f, (char *)b->player + OFF_PLAYER_NAME);
         fputs(",\"state\":", f); live_string(f, b->why);
         fputs(",\"vehicle\":", f); live_string(f, vehicle ? vehicle_name(vehicle) : NULL);
-        fprintf(f, ",\"seat\":%d,\"flag\":%d,\"p\":", seat, b->targetFlag); live_point(f, p);
+        fprintf(f, ",\"seat\":%d,\"flag\":%d,\"life\":%llu,\"p\":", seat, b->targetFlag,b->spawnAt); live_point(f, p);
+        if (!vehicle && tdm_mode() && b->targetFlag==-1 && hunts[i].valid && hunts[i].round==roundStarted &&
+            hunts[i].player==b->player && hunts[i].life==b->spawnAt && b->target[0]==hunts[i].goal[0] &&
+            b->target[1]==hunts[i].goal[1] && b->target[2]==hunts[i].goal[2]) {
+            fputs(",\"huntGoal\":",f);live_point(f,b->target);
+        }
+        if (botOutcome[i] && t-botOutcomeAt[i]<15000) {
+            fprintf(f,",\"outcomeAt\":%llu,\"outcome\":",botOutcomeAt[i]);
+            live_string(f,botOutcome[i]);
+        }
         if(vehicle && seat==0 && g_drv[i].veh==vehicle){
             const Drive *driver=g_drv+i;
             fprintf(f,",\"ground\":%s,\"speed\":%.2f,\"throttle\":%.2f,\"queue\":%s,\"gap\":%.1f",

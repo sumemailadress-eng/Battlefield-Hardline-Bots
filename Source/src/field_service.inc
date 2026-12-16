@@ -4,7 +4,46 @@ typedef struct ServiceTrip {
     int kind,used;
 } ServiceTrip;
 static ServiceTrip service[MAX_BOTS];
-static void service_reset(void){memset(service,0,sizeof service);}
+typedef struct ReviveFollowup {
+    void *patient, *body;
+    ULONGLONG at, movingSince, next;
+    float origin[3];
+} ReviveFollowup;
+static ReviveFollowup revives[MAX_BOTS];
+
+static void service_reset(void)
+{
+    memset(service,0,sizeof service);
+    memset(revives,0,sizeof revives);
+}
+
+static void revive_attempt(int i, ULONGLONG now)
+{
+    ServiceTrip *trip=service+i;
+    if (trip->kind!=KIT_REVIVE || trip->until<=now || !trip->body || !player_present(trip->patient) ||
+        bot_soldier_raw(trip->patient)!=trip->body || soldier_up(trip->body)) return;
+    revives[i]=(ReviveFollowup){trip->patient,trip->body,now,0,now+250,{0}};
+    bot_outcome(i,"Revive gadget used",now);
+}
+
+static void revive_followup(int i, ULONGLONG now)
+{
+    ReviveFollowup *check=revives+i;
+    if (!check->at || now<check->next) return;
+    check->next=now+250;
+    if (!player_present(check->patient)) { check->at=0;return; }
+    void *body=bot_soldier_raw(check->patient);
+    const char *result=NULL;
+    if (body && body!=check->body) result="Patient respawned in a new body";
+    else if (now-check->at>=10000) result="Revive unconfirmed";
+    else if (body && soldier_health(body)>0 && soldier_takes_input(body) && !player_in_vehicle(check->patient)) {
+        const float *pos=soldier_pos(body);
+        if (!check->movingSince) { check->movingSince=now;memcpy(check->origin,pos,12); }
+        else if (dist2d(pos,check->origin)>=1.5f && dist2d(pos,check->origin)<20)
+            result="Revive confirmed; patient moving";
+    } else check->movingSince=0;
+    if (result) { bot_outcome(i,result,now);check->at=0; }
+}
 static int repair_exit(int i,void *vehicle,ULONGLONG t)
 {
     ServiceTrip *s=service+i;
@@ -18,7 +57,13 @@ static int repair_halt(int i,Bot *driver,void *vehicle,ULONGLONG t)
     for(int j=0;j<H->botCount;j++) {
         ServiceTrip *s=service+j;
         if(s->vehicle!=vehicle || s->patient!=driver->player || s->until<=t || H->bots[j]!=s->helper) continue;
-        if(s->used==2 && player_in_vehicle(s->helper)==vehicle) { s->until=0; s->used=0; continue; }
+        if(s->used==2 && player_in_vehicle(s->helper)==vehicle) {
+            bot_outcome(j,"Mechanic returned to crew vehicle",t);
+            s->until=0;s->used=0;continue;
+        }
+        if (!bot_soldier(s->helper) && player_in_vehicle(s->helper)!=vehicle) {
+            s->until=0;continue;
+        }
         return 1;
     }
     if(t<scan[i] || g_drv[i].speed>1.5f)return 0;
@@ -83,7 +128,10 @@ static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,UL
         radio_line(b,reply);
     }
     const float *q=s->vehicle?veh_pos(s->vehicle):soldier_pos(s->body);
-    if(!q || dist2d(q,pos)>22 || (b->enemy && !s->used)){s->until=0;return 0;}
+    if (!q || dist2d(q,pos)>22 || fabsf(q[1]-pos[1])>2.6f || (b->enemy && !s->used)) {
+        if (s->used==1 && gear->kind==GS_GADGET && gear->support==s->kind) gear->cancelled=1;
+        s->until=0;return 0;
+    }
     if(s->used && gear->kind==GS_NONE){
         if(s->vehicle){
             g_getIn[i].v=s->vehicle;g_getIn[i].by=s->patient;g_getIn[i].until=t+9000;g_getIn[i].logged=0;
@@ -97,6 +145,9 @@ static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,UL
     }
     float point[3]={q[0],q[1]+(s->vehicle?0.7f:s->kind==KIT_REVIVE?0.25f:0),q[2]};
     if(!s->used)s->used=gear_support(i,b,pos,point,s->kind,t);
-    if(s->used){memcpy(gear->to,point,12);gear_tick(i,b,soldier);return 1;}
+    if (s->used) {
+        if (dist2d(q,pos)>reach+1.0f) gear->cancelled=1;
+        memcpy(gear->to,point,12);gear_tick(i,b,soldier);return 1;
+    }
     s->until=0;return 0;
 }

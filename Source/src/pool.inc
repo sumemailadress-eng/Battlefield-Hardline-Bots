@@ -4,9 +4,24 @@
 
 // rim spots that failed (15 s and still in) this level: avoided next time
 static int g_vaultHigh = 1;   // (vaults are carried, vault_hook.inc: docks and ledges up to 1.4 m over the water count as a way out)
-static float g_rimFail[32][2]; static int g_rimFailN;
-static int b_failNearR(float x, float z, float r) { for (int k = 0; k < g_rimFailN && k < 32; k++) if (fabsf(g_rimFail[k][0] - x) < r && fabsf(g_rimFail[k][1] - z) < r) return 1; return 0; }
-static int b_failNear(float x, float z) { for (int k = 0; k < g_rimFailN && k < 32; k++) if (fabsf(g_rimFail[k][0] - x) < 2.5f && fabsf(g_rimFail[k][1] - z) < 2.5f) return 1; return 0; }
+// A failed quay or stair approach should cool down on that level only.
+static struct RimFailure { float position[3]; ULONGLONG until, round; } g_rimFail[32];
+static unsigned g_rimFailNext;
+static void rim_failed(const float *pos, ULONGLONG now)
+{
+    struct RimFailure *entry=&g_rimFail[g_rimFailNext++%32];
+    memcpy(entry->position,pos,12);
+    entry->until=now+45000;entry->round=roundStarted;
+}
+static int rim_failed_near(float x, float y, float z, float radius, ULONGLONG now)
+{
+    for (int k=0;k<32;k++) {
+        const struct RimFailure *entry=g_rimFail+k;
+        if (entry->round==roundStarted && now<entry->until && fabsf(entry->position[0]-x)<radius &&
+            fabsf(entry->position[1]-y)<2 && fabsf(entry->position[2]-z)<radius) return 1;
+    }
+    return 0;
+}
 static int pool_rim_scan(const float *pos, float *out, int shore, const float *goal);
 // BF4 (the tester 2026-10-27: "they can swim to shore but no, they try to magically get on the dock"): out of the water only
 // where it is low - a beach, a ramp, a step 0.9 m or less over the surface (every swim vault at 1.1 m+ was put back).
@@ -20,6 +35,7 @@ static int pool_rim_scan(const float *pos, float *out, int shore, const float *g
     int c = nav_cell_index(g, pos[0], pos[2]);
     if (c < 0) return 0;
     if (shore && !wetHere) return 0;
+    ULONGLONG now=now_ms();
     float surf = pos[1];   // the water surface here (the grid's water node): the bank must be level with it, not with the feet
     for (int l = 0; l < NAV_LAYERS; l++) { int n = c * NAV_LAYERS + l; if ((g->flags[n] & NAV_WATER) && fabsf(g->height[n] - pos[1]) < 2.0f) { surf = g->height[n]; break; } }
     int cx = c % g->w, cz = c / g->w, r = (int)((shore ? 45 : 12) / g->cell) + 1, found = 0;
@@ -47,12 +63,12 @@ static int pool_rim_scan(const float *pos, float *out, int shore, const float *g
                 // nearest, but a low rim counts much nearer: 2 m walls can't be climbed (a pit at 158 298 3 on Hollywood
                 // Heights: every try at its 2 m rim failed), 1.5 m and less vault
                 float px = g->x0 + x * g->cell, pz = g->z0 + z * g->cell, dh = y - pos[1];
-                float d = sqrtf((px - pos[0]) * (px - pos[0]) + (pz - pos[2]) * (pz - pos[2])) + (dh > 1.5f ? 30 : dh > 1.1f ? 6 : 0) + (wetHere && dh > 0.7f ? 25 : 0) + b_failNear(px, pz) * 40;   // (out of water: a beach / a low step - a jump does nothing while swimming)
+                float d = sqrtf((px - pos[0]) * (px - pos[0]) + (pz - pos[2]) * (pz - pos[2])) + (dh > 1.5f ? 30 : dh > 1.1f ? 6 : 0) + (wetHere && dh > 0.7f ? 25 : 0) + rim_failed_near(px,y,pz,2.5f,now) * 40;   // (out of water: a beach / a low step - a jump does nothing while swimming)
                 if (shore) {   // a real way up: walkable land goes on inland at about that height (not a lone post / pier edge)
                     int inland = 0;
                     for (int d2 = 0; d2 < 8 && !inland; d2++) { int nb = nav_step_node(g, node, d2); if (nb >= 0 && !(g->flags[nb] & NAV_WATER) && (g->flags[nb] & NAV_WALKABLE)) { int nb2 = nav_step_node(g, nb, d2); if (nb2 >= 0 && !(g->flags[nb2] & NAV_WATER) && (g->flags[nb2] & NAV_WALKABLE)) inland = 1; } }
                     if (!inland) continue;
-                    d = sqrtf((px - pos[0]) * (px - pos[0]) + (pz - pos[2]) * (pz - pos[2])) + b_failNearR(px, pz, 8) * 80;   // (a failed bank: 8 m of it, not the next cell along it)
+                    d = sqrtf((px - pos[0]) * (px - pos[0]) + (pz - pos[2]) * (pz - pos[2])) + rim_failed_near(px,y,pz,8,now) * 80;   // (a failed bank: 8 m of it, not the next cell along it)
                     if (goal) d += 0.3f * sqrtf((px - goal[0]) * (px - goal[0]) + (pz - goal[2]) * (pz - goal[2]));
                 }
                 if (d < best) { best = d; out[0] = px; out[1] = y; out[2] = pz; found = 1; }
@@ -231,8 +247,16 @@ static void exits_note(const float *p)
 static int pool_pick(const float *pos, float *out, const float *goal)
 {
     exits_load();
-    int best = -1; float bd = 150;
-    for (int k = 0; k < g_exitN; k++) { float d = dist2d(pos, g_exits[k]); if (d < bd && !b_failNear(g_exits[k][0], g_exits[k][2])) { bd = d; best = k; } }
+    int best = -1; float bd = 1e9f;
+    ULONGLONG now=now_ms();
+    for (int k = 0; k < g_exitN; k++) {
+        const float *exit=g_exits[k];
+        float d=dist2d(pos,exit);
+        if (d>150 || exit[1]>pos[1]+2.0f || exit[1]<pos[1]-1.6f ||
+            rim_failed_near(exit[0],exit[1],exit[2],2.5f,now)) continue;
+        float cost=d+(goal?fminf(32,dist2d(goal,exit)*0.15f):0);
+        if (cost<bd) { bd=cost;best=k; }
+    }
     if (best >= 0) { memcpy(out, g_exits[best], 12); return 1; }
     return pool_rim_goal(pos, out, goal);
 }
@@ -265,7 +289,7 @@ static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t)
     if (!b->poolSince) {
         int inW0 = pool_swimming(pos);
         if (t < b->poolCool && !inW0) return 0;   // (just got out: no new look for 4 s - the 45 m shore search is not for every frame)
-        if (inW0 && t < b->poolCool - 3000) return 0;   // (in water: at most one new search a second)
+        if (inW0 && b->poolCool > 3000 && t < b->poolCool - 3000) return 0;   // (in water: at most one new search a second)
         // stuck (under 2 m in 2.5 s) and in water / a pit - or in a pit at all with its way going up out of it (a crowd
         // stepping round each other kept resetting "stuck": the D pit on mp_hills held 6 bots, the tester 2026-10-26)
         int stuck = t - b->progressAt >= 2500 && dist2d(pos, b->progressPos) <= 2;
@@ -291,7 +315,7 @@ static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t)
         // "Out" again within 4 s and 3 m of the last time, heading for the same spot: it never left (Offshore: a bot stood at
         // -597 -27 for 40 s, "got out" every 2 s, feet level with the water, 5 m from a spot it could not reach). That spot failed.
         if (t - b->poolOutAt < 4000 && dist2d(pos, b->poolOutPos) < 3 && dist2d(b->poolRim, b->poolOutRim) < 2 && ++b->poolLoops >= 2) {
-            g_rimFail[g_rimFailN % 32][0] = b->poolRim[0]; g_rimFail[g_rimFailN % 32][1] = b->poolRim[2]; g_rimFailN++; b->poolLoops = 0;
+            rim_failed(b->poolRim,t); b->poolLoops = 0;
             if (!(wet ? pool_pick(pos, b->poolRim, b->target) : pool_rim(pos, b->poolRim))) { b->poolCool = t + 4000; return 0; }
         }
         b->poolSince = b->poolTry = t; b->poolBest = 1e9f; b->poolWet = wet;
@@ -300,7 +324,8 @@ static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t)
     }
     static unsigned g_poolOut, g_poolFailed;
     int wetNow = pool_swimming(pos);   // (a shore spot can sit below the swimmer's feet: out = on it, or dry)
-    if ((pos[1] > b->poolRim[1] - 0.4f && (!wetNow || dist2d(pos, b->poolRim) < 1.5f)) || (t - b->poolSince > 1500 && dist2d(pos, b->poolRim) > 50)) {   // out (on the rim, or elsewhere)
+    if (!wetNow && (pos[1]>b->poolRim[1]-0.4f ||
+        (t-b->poolSince>1500 && dist2d(pos,b->poolRim)>50))) {
         if (b->poolWet && pos[1] > b->poolRim[1] - 0.4f && dist2d(pos, b->poolRim) < 3) exits_note(b->poolRim);   // (out where it aimed: a real way out)
         g_poolOut++; static unsigned logged; if (logged++ < 40) H->log("pool: %s got out in %.1f s (%u out, %u failed so far)", (char *)b->player + OFF_PLAYER_NAME, (t - b->poolSince) / 1000.0, g_poolOut, g_poolFailed);
         b->poolOutAt = t; memcpy(b->poolOutPos, pos, 12); memcpy(b->poolOutRim, b->poolRim, 12);
@@ -314,7 +339,7 @@ static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t)
         if (d < b->poolBest - 1) { b->poolBest = d; b->poolTry = t - 6000; }
     }
     if (t - b->poolTry > 12000) {
-        g_poolFailed++; g_rimFail[g_rimFailN % 32][0] = b->poolRim[0]; g_rimFail[g_rimFailN % 32][1] = b->poolRim[2]; g_rimFailN++;
+        g_poolFailed++; rim_failed(b->poolRim,t);
         static unsigned logged; if (logged++ < 40) H->log("pool: %s not out at %.0f %.0f %.0f after 12 s - tries another spot (%u out, %u spots failed so far)", (char *)b->player + OFF_PLAYER_NAME, b->poolRim[0], b->poolRim[1], b->poolRim[2], g_poolOut, g_poolFailed);
         pit_note(pos);   // (12 s in and still here: a real trap - no way into it for the rest)
         if (!pool_pick(pos, b->poolRim, b->target)) { b->poolSince = 0; return 0; }

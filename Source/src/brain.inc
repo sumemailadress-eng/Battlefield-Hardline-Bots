@@ -66,6 +66,7 @@ typedef struct Bot {
     int alive;
     float lastPos[3];
     unsigned seed;
+    int onFootRoute;                 // the final movement inputs came from an ordinary foot route
     int inVehicle;                  // seated in a vehicle this frame (reverse / brake input allowed)
     ULONGLONG poolSince, poolCool, poolOutAt; int poolWet, poolLoops; float poolRim[3], poolBest, poolOutPos[3], poolOutRim[3];   // in a pool, heading for the rim to climb out
     void *boardHeli; ULONGLONG boardHeliAt;   // walking to a teammate's helicopter on the ground (its pilot waits)
@@ -264,7 +265,18 @@ static void learn_save(void)
     H->log("learn: saved %s (%d stuck spot(s), %d heat cell(s))", path, g_learn->nSpots, g_learn->nHeat);
 }
 
+#include "motion_memory.inc"
+
 static void service_reset(void);
+static const char *botOutcome[MAX_BOTS];
+static ULONGLONG botOutcomeAt[MAX_BOTS];
+
+static void bot_outcome(int i, const char *message, ULONGLONG now)
+{
+    botOutcome[i] = message;
+    botOutcomeAt[i] = now;
+    if (H->bots[i]) H->log("outcome: %s - %s", (char *)H->bots[i] + OFF_PLAYER_NAME, (char *)message);
+}
 static ULONGLONG roundStarted;
 static int teamChatEnabled=1,botBanter=1;
 static struct {ULONGLONG at; char text[144];} teamRadio[3];
@@ -284,6 +296,7 @@ static int radio_line(Bot *b,const char *message)
 static void brain_level_reset(void)
 {
     memset(radioSpeakerAfter,0,sizeof radioSpeakerAfter);memset(radioTacticalAfter,0,sizeof radioTacticalAfter);
+    memset((void *)botOutcome,0,sizeof botOutcome);memset(botOutcomeAt,0,sizeof botOutcomeAt);
     service_reset();roundStarted=now_ms();memset(teamRadio,0,sizeof teamRadio);
     learn_save();
     if (g_nav) { nav_cancel_paths(); nav_free(g_nav); g_nav = NULL; }
@@ -455,6 +468,12 @@ static int conquest_flags(void)
     int n = 0;
     for (int f = 0; f < g_cpCount; f++) n += flag_takeable(f);
     return n;
+}
+
+static int tdm_mode(void)
+{
+    const char *mode=strrchr(g_levelKey,'_');
+    return mode && !_stricmp(mode+1,"TeamDeathMatch0");
 }
 
 static void choose_target(int i, Bot *b, int team, const float *pos)
@@ -877,6 +896,7 @@ static int foot_connector(const float *a, const float *b);
 static void steer_towards(Bot *b, void *soldier, const float *to);
 static int supply_flag_site(const float *pos);
 #include "combat.inc"
+#include "tdm_hunt.inc"
 #include "objectives.inc"
 #include "movement.inc"
 #include "camp.inc"
@@ -1435,7 +1455,8 @@ static void bot_think(int i)
 {
     Bot *b = &g_bot[i];
     void *player = H->bots[i];
-    if (b->player != player) { memset(b, 0, sizeof *b); b->player = player; b->targetFlag = -1; b->lroute = -1; b->stuckSpot = -1; b->seed = (unsigned)(uintptr_t)player >> 4; }
+    b->onFootRoute=0;
+    if (b->player != player) { botOutcome[i]=NULL;botOutcomeAt[i]=0;memset(b, 0, sizeof *b); b->player = player; b->targetFlag = -1; b->lroute = -1; b->stuckSpot = -1; b->seed = (unsigned)(uintptr_t)player >> 4; }
     {   // in a vehicle: drive.inc
         int seat = -1;
         void *veh = player_vehicle(player, &seat);
@@ -1443,6 +1464,7 @@ static void bot_think(int i)
         if (!veh) { b->heliPilot = 0; b->roll = b->yawIn = b->throttleIn = 0; vehicle_onfoot_reset(i); }   // (out of a helicopter: no yaw / roll left held on foot)
         if (veh) getin_boarded(i, veh);
         if (veh && b->takingAt && b->takeVeh == veh) {
+            bot_outcome(i,"Vehicle boarding confirmed",now_ms());
             H->log("boarding: %s entered %s seat %d from its door", (char *)player + OFF_PLAYER_NAME, vehicle_name(veh), seat);
             b->boardReleaseUntil = now_ms() + 300; b->takingAt = 0; b->takeVeh = NULL;
         }
@@ -1471,6 +1493,7 @@ static void bot_think(int i)
         if (k >= 0 && !b->seatedSince) {
             b->seatedSince = t; getin_boarded(i,attached);
             if (b->takeVeh == attached && b->takingAt) {
+                bot_outcome(i,"Passenger boarding confirmed",t);
                 H->log("boarding: %s entered a passenger seat in %s from its door", (char *)player + OFF_PLAYER_NAME, vehicle_name(attached));
                 b->boardReleaseUntil = t + 300; b->takeVeh = NULL; b->takingAt = 0;
             }
@@ -1645,6 +1668,7 @@ static void bot_think(int i)
         // 2.4 for a helicopter, front and back of the middle), the nearest first, the next every 3 s - presses E from 2.5 m of it, and gives up after 12 s. It runs there.
         if (k >= 0 && b->takingAt && t - b->takingAt > 12000) {   // E did nothing at any door (full, locked): give up on it
             b->noVeh = vehicle_known_ptr(k); b->noVehUntil = t + 60000; b->takingAt = 0; k = -1;
+            bot_outcome(i,"Boarding attempt timed out",t);
             static unsigned gl; if (gl++ < 60) H->log("drive: %s couldn't get into the %s after 12 s at its doors", (char *)player + OFF_PLAYER_NAME, vname);
         }
         if (k >= 0) {
@@ -1711,6 +1735,9 @@ static void bot_think(int i)
     else if (b->escapeUntil) { b->escapeUntil = 0; b->npts = 0; b->planAt = 0; }
 
     if (!b->doorId) plan(i, b, pos);
+    if (tdm_mode() && b->wp>=0 && b->wp<b->npts && !tdm_segment_inside(pos,b->path+3*b->wp)) {
+        b->npts=b->wp=0;resume_drop(i);nav_cancel_path(i);b->planAt=0;
+    }
     if (b->wp>=0 && b->wp<b->npts && nav_fixed_wall_blocks(pos,b->path+3*b->wp)) {
         // An older recorded trail can cut across a barred partition even after the grid is repaired.
         b->fixedDetourUntil=t+8000;b->npts=b->wp=0;b->route=b->lroute=-1;
@@ -1886,6 +1913,9 @@ static void bot_think(int i)
         b->progressAt = b->idleAt = b->progAt = t;
         memcpy(b->progressPos,pos,12); return;
     }
+    b->onFootRoute = !hold && !assisting && !b->enemy && g_fight[i].state==CS_IDLE &&
+        g_gear[i].kind==GS_NONE && !b->doorId && !b->openingUntil && !b->takingAt &&
+        !b->brStage && !b->seatedSince;
     movement_tick(i, b, soldier, aim);   // vault / jump low obstacles, sprint on long runs
 
     // Scraping along a wall: walking (forward held, not fighting, not vaulting) but under 1.4 m/s for a second - the bot
@@ -2171,6 +2201,7 @@ static void route_test_tick(void)
 static void perf_part(int k, LARGE_INTEGER *since);   // core.c
 static int g_shed, g_shedOn = 1;   // overloaded (core.c): each bot thinks every other frame ("shed 0": never)
 #include "field_service.inc"
+#include "foot_recovery.inc"
 #include "live_view.inc"
 
 static void brain_tick(void)
@@ -2211,6 +2242,11 @@ static void brain_tick(void)
         // overshoot otherwise); a bot in a vehicle holds its inputs.
         if (g_shed && ((i + H->frame) & 1)) { Bot *sb = &g_bot[i]; if (!sb->inVehicle) { sb->turn = 0; sb->pitch = 0; } continue; }
         bot_think(i);
+        if (botOutcomeAt[i] || g_descent[i].followUntil) {
+            ULONGLONG now=now_ms();
+            revive_followup(i,now);
+            drop_followup(i,now);
+        }
         // (spawn vehicles: drive.inc drives them now - spawn_vehicle_exit() no longer runs)
         jumptest_bot(i, &g_bot[i]);
         drivetest_bot(i, &g_bot[i]);
@@ -2218,6 +2254,7 @@ static void brain_tick(void)
         if (s) {
             Bot *bot=g_bot+i;
             strafe_check(i,bot,s);
+            foot_recovery_tick(i,bot,s,now_ms());
             if(!bot->inVehicle && !bot->enemy && !bot->seatedSince && !bot->doorId && !bot->takingAt &&
                !bot->brStage && !bot->heliPilot && g_gear[i].kind==GS_NONE && g_fight[i].state==CS_IDLE &&
                !bot->buttons && fabsf(bot->fwd)<0.1f && view_elevation(s)>0.95f){
@@ -2250,15 +2287,32 @@ static void brain_tick(void)
     lifts_load(); lifts_link(); ladder_load_links(); oneway_fix(); lifts_watch_humans();
     jumptest_frame();
     drivetest_frame();
-    // Saves every minute; the map page only every 10 minutes or on "report": together they stall a frame each minute (earlier development code: players rubber-banded)
+
+    // Put normal learning, route saves, and reports on separate timed frames.
     {
-        int rep = InterlockedExchange(&g_reportNow, 0);
-        static ULONGLONG reportAt;
-        if (now_ms() - g_learnSavedAt > 60000 || rep) {
-            ULONGLONG t0 = now_ms(); learn_save(); ULONGLONG t1 = now_ms(); routes_save(); ULONGLONG t2 = now_ms(), t3 = t2;
-            if (rep || !reportAt || t0 - reportAt > 600000) { report_write(); reportAt = now_ms(); t3 = now_ms(); }
-            if (t3 - t0 > 30) H->log("save: learn %u ms, routes %u ms, map page %u ms", (unsigned)(t1 - t0), (unsigned)(t2 - t1), (unsigned)(t3 - t2));
-            g_learnSavedAt = now_ms();
+        static ULONGLONG routeSaveAt, reportAt, reportRound;
+        ULONGLONG now=now_ms();
+        if (reportRound!=roundStarted) {
+            reportRound=roundStarted;
+            routeSaveAt=0;
+            reportAt=now+15000;
+        }
+        int manual=InterlockedExchange(&g_reportNow,0);
+        if (manual || now>=g_learnSavedAt+60000) {
+            learn_save();
+            g_learnSavedAt=now;
+            routeSaveAt=now+1000;
+        }
+        if (manual || (routeSaveAt && now>=routeSaveAt)) {
+            routes_save();
+            routeSaveAt=0;
+        } else if (!routeSaveAt && now>=reportAt) {
+            report_write();
+            reportAt=now+600000;
+        }
+        if (manual) {
+            report_write();
+            reportAt=now+600000;
         }
     }
     perf_part(5, &pt);

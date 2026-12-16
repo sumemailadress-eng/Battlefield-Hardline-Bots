@@ -834,7 +834,7 @@ $('checkHeight').onclick=async()=>{
                 const present=new Set();
                 for(const b of s.bots){
                     if(!b.ground || b.seat!==0)continue;
-                    const key=b.id+'|'+b.name+'|'+b.vehicle;
+                    const key=b.id+'|'+b.name+'|'+(b.life??'')+'|'+b.vehicle;
                     present.add(key);
                     let track=current.get(key);
                     if(!track || s.tick-track.tick>2500){
@@ -889,7 +889,7 @@ function renderLive(snapshot) {
         select.value = selectedLiveBot;
     }
     const tracked = bots.find(b => String(b.id) === selectedLiveBot);
-    $('liveStatus').textContent = tracked ? [tracked.state, tracked.vehicle, Number.isFinite(tracked.speed) ? tracked.speed.toFixed(1)+' m/s' : '', Number.isFinite(tracked.throttle) ? Math.round(tracked.throttle*100)+'% throttle' : '', tracked.queue ? 'queued · gap '+tracked.gap+' m' : '', Number.isInteger(tracked.flag) && tracked.flag >= 0 ? 'Flag ' + String.fromCharCode(65 + tracked.flag) : ''].filter(Boolean).join(' · ') :
+    $('liveStatus').textContent = tracked ? [tracked.state, tracked.outcome, tracked.vehicle, Number.isFinite(tracked.speed) ? tracked.speed.toFixed(1)+' m/s' : '', Number.isFinite(tracked.throttle) ? Math.round(tracked.throttle*100)+'% throttle' : '', tracked.queue ? 'queued · gap '+tracked.gap+' m' : '', Number.isInteger(tracked.flag) && tracked.flag >= 0 ? 'Flag ' + String.fromCharCode(65 + tracked.flag) : ''].filter(Boolean).join(' · ') :
         bots.length + ' bots · ' + snapshot.vehicles.length + ' vehicles';
     const marker = (p, color, radius, height, opacity = 1, tracked = false) => {
         const dot = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 5),
