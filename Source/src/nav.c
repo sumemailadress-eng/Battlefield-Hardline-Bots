@@ -449,7 +449,7 @@ int nav_save(const NavGrid *g, const char *path)
     size_t n = (size_t)g->w * g->h * L;
     int ok = fwrite(&hd, sizeof hd, 1, f) == 1 && fwrite(g->height, sizeof(float), n, f) == n &&
              fwrite(g->flags, 1, n, f) == n && fwrite(g->edges, 1, n, f) == n && fwrite(g->fences, 1, n, f) == n;
-    fclose(f);
+    if (fclose(f)) ok=0;
     return ok;
 }
 
@@ -798,6 +798,49 @@ static int link_between(const NavGrid *g, int a, int b)
     return -1;
 }
 const char *nav_last_error(void) { return g_lastError; }
+
+int nav_open_passage_row(const NavGrid *g, NavRayFn ray, const float *point, int row)
+{
+    // Retest missing, nearly level cardinal links near an opened vault.
+    // Never change the cached grid or connect different storeys.
+    if(!g || !ray || !point || row < -3 || row > 3)return 0;
+    int c=nav_cell_index(g,point[0],point[2]);
+    if(c<0)return 0;
+    int z=c/g->w+row,used=0;
+    if(z<0 || z>=g->h)return 0;
+    for(int x=c%g->w-3;x<=c%g->w+3;x++){
+        if(x<0 || x>=g->w)continue;
+        int cell=z*g->w+x;
+        for(int j=0;j<L;j++){
+            int a=cell*L+j;
+            if(!(g->flags[a]&NAV_WALKABLE) || fabsf(g->height[a]-point[1])>1.6f)continue;
+            for(int d=0;d<=2;d+=2){
+                if(x+kDir[d][0]>=g->w || z+kDir[d][1]>=g->h)continue;
+                int nc=cell+kDir[d][0]+g->w*kDir[d][1];
+                int l=neighbour_layer(g,cell,j,nc,0);
+                if(l<0)continue;
+                int b=nc*L+l;
+                if(fabsf(g->height[b]-g->height[a])>.32f || step_node(g,a,d)>=0 ||
+                   step_node(g,b,d+4)>=0 || link_between(g,a,b)>=0 || link_between(g,b,a)>=0)continue;
+                float p[3],q[3];nav_node_pos(g,a,p);nav_node_pos(g,b,q);
+                if(nav_fixed_wall_blocks(p,q)||!nav_segment_clear(ray,p,q))continue;
+                float mid[]={(p[0]+q[0])*.5f,p[1]+.45f,(p[2]+q[2])*.5f};
+                float down[]={mid[0],p[1]-.45f,mid[2]},hit[3],normal[3];
+                if(!ray(mid,down,hit,normal) || normal[1]<.7f || g_linkCount+2>NAV_MAX_LINKS)continue;
+                // These are exact cell IDs, including isolated threshold cells.
+                // The general link helper snaps isolated points to a different cell.
+                for(int reverse=0;reverse<2;reverse++){
+                    NavLink *link=g_links+g_linkCount++;
+                    link->g=g;link->from=reverse?b:a;link->to=reverse?a:b;
+                    link->cost=g->cell+.5f;
+                    memcpy(link->a,reverse?q:p,12);memcpy(link->b,reverse?p:q,12);
+                    used++;
+                }
+            }
+        }
+    }
+    return used;
+}
 
 int nav_reprobe_area(NavGrid *g, NavRayFn ray, float x0, float z0, float x1, float z1, float fromY)
 {

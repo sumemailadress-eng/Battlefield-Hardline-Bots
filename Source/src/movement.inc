@@ -14,7 +14,7 @@
 typedef struct MoveX { float vaultLand[3], tpTo[3]; ULONGLONG tpCheckAt, duckLook, duckUntil; int hadZoom; ULONGLONG vaultUntil, jumpUntil, jumpFrom, nextLook, sprintSlot; int sprinting; unsigned vaults; float vaultFrom[3], vaultTop, vaultDir[2];
                        int blind; float jumpDist, jumpSpeed, jumpTop; ULONGLONG runupUntil; int runups; float runupAt[3]; int waterJump, squareTries; } MoveX;   // blind: a stuck / forced jump (no low obstacle seen) - a failure says nothing about the spot
 static float g_lastHitDist;   // low_obstacle: how far ahead the obstacle's face is
-static float g_vaultMaxH = 1.3f;    // low_obstacle: tallest top it takes (swimming: higher - the body sits low in the water; 1.3 m since the carry, vault_hook.inc)
+static float g_vaultMaxH = 1.52f;    // low_obstacle: tallest top it takes (swimming: higher - the body sits low in the water; 1.52 m on land, vault_hook.inc)
 static void extern_vault_window(ULONGLONG until);   // vault_hook.inc
 static MoveX g_mx[MAX_BOTS];
 static unsigned g_vaultCount, g_sprintFrames, g_vaultOk, g_vaultFail, g_vaultLogged, g_tpOk, g_tpFail;
@@ -101,25 +101,42 @@ static int low_obstacle(const float *p, float dx, float dz, float dist, float *t
     float knee[3] = { p[0], p[1] + 0.45f, p[2] }, kneeTo[3] = { p[0] + dx * dist, p[1] + 0.45f, p[2] + dz * dist };
     float waist[3] = { p[0], p[1] + 0.9f, p[2] }, waistTo[3] = { p[0] + dx * dist, p[1] + 0.9f, p[2] + dz * dist };
     float head[3] = { p[0], p[1] + 1.7f, p[2] }, headTo[3] = { p[0] + dx * (dist + 0.8f), p[1] + 1.7f, p[2] + dz * (dist + 0.8f) };
-    float hit[3];
+    float hit[3]={0};
     int kneeHit = ray_cast(knee, kneeTo, hit, NULL), waistHit = 0;
     float hx = hit[0], hz = hit[2];
     if (!kneeHit) { waistHit = ray_cast(waist, waistTo, hit, NULL); hx = hit[0]; hz = hit[2]; }
     if (!kneeHit && !waistHit) return 0;
     if (ray_cast(head, headTo, NULL, NULL)) return 0;            // a wall, not a low obstacle
     g_lastHitDist = sqrtf((hx - p[0]) * (hx - p[0]) + (hz - p[2]) * (hz - p[2]));
-    // The obstacle's top: straight down just past where the ray met it.
-    float over[3] = { hx + dx * 0.25f, p[1] + 1.6f, hz + dz * 0.25f }, down[3] = { over[0], p[1] - 0.5f, over[2] }, top[3];
-    if (!ray_cast(over, down, top, NULL)) return 0;
-    float h = top[1] - p[1];
-    if (h < 0.3f || h > g_vaultMaxH) return 0;                         // a step the walk handles / too tall to vault (1.05+: failed, snapped back)
-    // Somewhere to land: floor within 2 m below our level on the far side.
-    float far1[3] = { hx + dx * 1.2f, p[1] + 1.6f, hz + dz * 1.2f }, far2[3] = { far1[0], p[1] - 2.0f, far1[2] }, land[3];
-    if (!ray_cast(far1, far2, land, NULL)) return 0;
-    // A railing with the floor more than a metre below on the far side is a balcony / stair edge, not a vault: the game
-    // lifts the bot onto it and puts it back. Most of the "came back" vaults on Code Blue were on its upper floors (y 96 -
-    // 100), at railings over the drops.
-    if (land[1] < p[1] - 1.0f && g_vaultMaxH < 1.5f) return 0;
+    // A downward probe beyond a thin fence sees the pavement. Bracket the
+    // top at the actual face, then check both the rim and the landing.
+    float limit = g_vaultMaxH;
+    float high = fminf(1.65f,limit+.005f), low = kneeHit?.45f:.9f;
+    float a[3]={p[0],p[1]+high,p[2]}, b[3]={hx+dx*.16f,a[1],hz+dz*.16f};
+    if(ray_cast(a,b,NULL,NULL))return 0;
+    for(int k=0;k<4;k++){
+        float mid=(low+high)*.5f;
+        a[1]=b[1]=p[1]+mid;
+        if(ray_cast(a,b,NULL,NULL))low=mid;else high=mid;
+    }
+    float h=high, land[3];
+    if(low>limit)return 0;
+    // Check a second, farther edge (bins have two raised rims). Land
+    // beyond a narrow object or on a broad, supported top.
+    int found=0;
+    for(int k=0;k<3;k++){
+        float reach=1.15f+k*.52f;
+        float up[]={hx+dx*reach,p[1]+1.75f,hz+dz*reach},down[]={up[0],p[1]-1.0f,up[2]},normal[3];
+        if(!ray_cast(up,down,land,normal) || normal[1]<.62f || land[1]>p[1]+limit)continue;
+        if(land[1]>p[1]+.35f && k<2)continue;
+        if(nav_fixed_wall_blocks(p,land))return 0;
+        float headEnd[]={land[0],p[1]+1.7f,land[2]};
+        if(ray_cast(head,headEnd,NULL,NULL))return 0;
+        float clearance[]={land[0],land[1]+.12f,land[2]},ceiling[]={land[0],land[1]+1.76f,land[2]};
+        if(ray_cast(clearance,ceiling,NULL,NULL))return 0;
+        found=1;break;
+    }
+    if(!found)return 0;
     memcpy(g_lastLand, land, 12);
     *topOut = h;
     return 1;
@@ -214,10 +231,14 @@ static int movement_tick(int i, Bot *b, void *soldier, const float *aim)
             if ((sp->h[0] || sp->h[1]) && sp->h[0] * dx / dl + sp->h[1] * dz / dl < 0.5f) continue;
             { int zoomed = (b->buttons & BTN_ZOOM) != 0; m->hadZoom = zoomed; m->jumpFrom = t + (zoomed ? 220 : 0); if (!zoomed) { b->buttons |= BTN_JUMP; b->action = PP_ACT_JUMP; } }
             m->vaultUntil = m->jumpFrom + 1300; m->jumpUntil = m->jumpFrom + 300; b->buttons &= ~BTN_ZOOM; memcpy(m->vaultFrom, p, 12);
-            { float tl; m->vaultLand[0] = m->vaultLand[2] = 0; if (low_obstacle(p, dx / dl, dz / dl, 1.6f, &tl)) memcpy(m->vaultLand, g_lastLand, 12); }   // (a learned jump spot: the far side if it is a low obstacle)
+            m->vaultLand[0]=m->vaultLand[2]=0;m->jumpTop=0;
+            float tl;
+            if(low_obstacle(p,dx/dl,dz/dl,1.6f,&tl)){
+                memcpy(m->vaultLand,g_lastLand,12);m->jumpTop=tl;
+            }   // (a learned jump spot: the far side if it is a low obstacle)
             // (these three used to sit inside the comment above: a learned-spot vault was judged on the last vault's
             // height and direction, failed, and wrote the spot off)
-            m->vaultTop = p[1]; m->vaultDir[0] = dx / dl; m->vaultDir[1] = dz / dl; m->blind = 0; m->jumpTop = 0; m->waterJump = 0; extern_vault_window(m->vaultUntil);
+            m->vaultTop = p[1]; m->vaultDir[0] = dx / dl; m->vaultDir[1] = dz / dl; m->blind = 0; m->waterJump = 0; extern_vault_window(m->vaultUntil);
             g_jumpUsed[i] = g_jumpMode == 3 ? (int)(m->vaults % 3) : g_jumpMode; m->vaults++; g_vaultCount++;
             return 1;
         }
@@ -228,14 +249,14 @@ static int movement_tick(int i, Bot *b, void *soldier, const float *aim)
     // jump-at-the-face timing fixed that.)
     int swimming = g_nav && nav_is_water(g_nav, p[0], p[1], p[2]);
     if (dl > 0.5f && b->fwd > 0.5f && t >= m->nextLook) {
-        m->nextLook = t + 150;
-        g_vaultMaxH = swimming ? 1.9f : 1.3f;
+        m->nextLook = t + 90;
+        g_vaultMaxH = swimming ? 1.9f : 1.52f;
         if (swimming) g_swimLooks++;
         dx /= dl; dz /= dl;
         float top;
         int justSpawned = b->spawnAt && t - b->spawnAt < 2000;   // (round start: 14 of 20 "rose 0.00" fails were bots still in the spawn pose)
         int lowAhead = !justSpawned && !on_stairs(b, p) && !bad_vault(p, dx, dz) && low_obstacle(p, dx, dz, 1.3f, &top);
-        g_vaultMaxH = 1.3f;   // (back to the land value for every other caller)
+        g_vaultMaxH = 1.52f;   // (back to the land value for every other caller)
         if (lowAhead) {
             // Seen 1.3 m out: keep running at it and jump when the face is under 0.85 m away. Jumping at 1.3 m landed
             // the bot short, against the obstacle, and the game snapped it back. Someone in the way: wait for them.
@@ -293,6 +314,10 @@ static int movement_tick(int i, Bot *b, void *soldier, const float *aim)
                     return 1;
                 }
                 m->squareTries = 0;
+                // A turn can point at a different obstacle. Recheck the landing.
+                if(fabsf(bestA-a0)>.1f && !low_obstacle(p,sinf(bestA),cosf(bestA),1.5f,&top)){
+                    m->nextLook=t+80;return 0;
+                }
                 dx = sinf(bestA); dz = cosf(bestA);
             }
             m->vaultDir[0] = dx; m->vaultDir[1] = dz; m->blind = 0;
@@ -366,7 +391,7 @@ static void movement_force_vault(int i, Bot *b, ULONGLONG t)
     m->vaultLand[0] = m->vaultLand[2] = 0; m->jumpTop = 0; extern_vault_window(t + 1300);
     g_vaultMaxH = 1.6f;   // (stuck twice: a little more than a walking vault, whatever the rays made of it before)
     if (low_obstacle(p, sinf(yaw), cosf(yaw), 1.6f, &top) || (tl > 0.5f && low_obstacle(p, tx / tl, tz / tl, 1.6f, &top))) { memcpy(m->vaultLand, g_lastLand, 12); m->jumpTop = top; }
-    g_vaultMaxH = 1.3f;
+    g_vaultMaxH = 1.52f;
     m->vaultUntil = t + (m->vaultLand[0] || m->vaultLand[2] ? 1300 : 700); m->jumpUntil = t + 300; m->vaultDir[0] = sinf(yaw); m->vaultDir[1] = cosf(yaw);
     memcpy(m->vaultFrom, p, 12); m->vaultTop = p[1]; m->blind = 1; m->jumpFrom = t;
 }

@@ -57,6 +57,9 @@ NavGrid *nav_load(const char *path);
 const char *nav_last_error(void);
 // Diagnostics: node chosen for (x, y, z) and how many nodes are reachable from it (0 = no node).
 int nav_reach(const NavGrid *g, float x, float y, float z, float *nodePos);
+// Add temporary links through a newly opened passage, one row per scan.
+int nav_open_passage_row(const NavGrid *g, NavRayFn ray, const float *point, int row);
+
 // Re-probes the ground of the cells in [x0..x1] x [z0..z1] with rays starting at fromY (below a bridge deck or roof
 // whose layers used up the cell's surfaces), adds the ground it finds and re-links the area. Returns nodes added.
 int nav_reprobe_area(NavGrid *g, NavRayFn ray, float x0, float z0, float x1, float z1, float fromY);   // why the last nav_find_path failed

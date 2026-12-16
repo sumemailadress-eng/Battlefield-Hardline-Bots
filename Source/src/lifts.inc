@@ -355,6 +355,21 @@ static int lift_ride(Bot *b, void *soldier, const float *pos, ULONGLONG t, int a
     int end = use->end;
     int haveDoor = lift_door(l, end, t);
     int cabPresent = lift_level_floor(here);
+    // A group standing in the hall can block the person carrying the bag.
+    // Keep one operator beside the door. Anyone already inside may finish.
+    if(gap>2.2f && bank_mode()>=2 && !bankJobs[b-g_bot].haul){
+        for(int k=0;k<H->botCount;k++){
+            LiftUse *r=g_liftUse+k;
+            if(!bankJobs[k].haul || bankJobs[k].team!=bankJobs[b-g_bot].team ||
+               bankJobs[k].player!=H->bots[k] || r->phase!=LIFT_BOARD || r->end!=end ||
+               r->index!=use->index)continue;
+            float dx=pos[0]-here[0],dz=pos[2]-here[2],side=b->seed&1?1.f:-1.f;
+            float away[]={pos[0]+(dx+side*dz)/gap,pos[1],pos[2]+(dz-side*dx)/gap};
+            if(gap<5 && door_walk(pos,away))lift_walk(b,soldier,pos,away,.65f);
+            b->why="clearing elevator entrance";
+            return 1;
+        }
+    }
     if (gap < 1.15f && cabPresent) {
         b->why = "operating elevator";
         // Cycle the four cab walls for alternate panel placements without walking out.
@@ -366,6 +381,11 @@ static int lift_ride(Bot *b, void *soldier, const float *pos, ULONGLONG t, int a
         lift_walk(b, soldier, pos, here, 0.62f);
     } else {
         const float *hall = haveDoor ? l->door[end] : l->landing[end];
+        if (haveDoor && !l->doorOpen[end] && gap>2.6f && gap<5.5f && dist2d(pos,hall)<1.6f){
+            // Step up to the closed panel instead of calling from across the lobby.
+            float nearDoor[]={here[0]+2.3f*(hall[0]-here[0])/3.6f,here[1],here[2]+2.3f*(hall[2]-here[2])/3.6f};
+            if(door_walk(pos,nearDoor)){lift_walk(b,soldier,pos,nearDoor,.55f);return 1;}
+        }
         if (dist2d(pos, hall) > 1.3f && nav_segment_clear(ray_cast, pos, hall) && floor_continuous(pos, hall)) {
             lift_walk(b, soldier, pos, hall, 0.65f);
         } else {

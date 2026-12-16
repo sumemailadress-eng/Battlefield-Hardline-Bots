@@ -32,6 +32,10 @@ static void playarea_load(void)
     if (!u) return;
     char path[MAX_PATH]; map_path(path, sizeof path, "Thugbot_learned", ".playarea");
     FILE *f = fopen(path, "r");
+    // The night variants use the same streets and objective locations.
+    // Share their boundary only, never their built navigation grid.
+    if(!f && !strcmp(g_levelKey,"xp25_bank_Heist0"))f=fopen("Thugbot_learned\\mp_bank.playarea","r");
+    if(!f && !strcmp(g_levelKey,"xp25_sawmill_Heist0"))f=fopen("Thugbot_learned\\xp1_sawmill.playarea","r");
     if (!f) { H->log("playarea: no %s - routes are not checked", path); return; }
     static char line[16384];
     while (g_paN < PA_MAX_POLYS && fgets(line, sizeof line, f)) {

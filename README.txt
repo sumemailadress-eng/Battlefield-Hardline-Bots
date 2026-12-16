@@ -159,12 +159,18 @@ Hotwire, Crosshair and Rescue still use general combat behavior.
 Bank Job supports Blood Money and Heist. Blood Money teams collect and deposit cash,
 guard their vaults, raid and escort runners.
 
-Heist uses the live objectives on each map. On first load, the server builds a separate
-Heist navigation grid. Existing learned routes stay in place. Police guard the breach,
+On first play, the server builds a navigation grid for each map and mode in
+Thugbot_nav. Let the first build finish during play. The log shows when the grid
+is saved and when it loads on later rounds. A mismatched grid or one missing
+part of the known play area triggers a rebuild. Existing learned routes stay in place.
+
+Heist uses the live objectives on each map. Police guard the breach,
 interrupt break-ins and defend exits. Criminals split up for packages and extraction.
 Up to two nearby teammates escort each carrier and stay with them during the run.
 On Bank Job, the team covers the west sidewalk and uses the three garage ramps when
-the rooftop helicopter is active.
+the rooftop helicopter is active. Bots can hold the interaction at the rear wall
+and check each vault opening independently. The Block uses the linked controls
+for its rolling shutters. Downtown runners prefer a street exit when available.
 
 Bots infer who has a package. If a handoff fails, the team can retry the search.
 Crowded doorways, dropped bags and map-specific obstacles can still interrupt runs.

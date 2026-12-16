@@ -48,6 +48,15 @@ static void door_index_tick(void)
             d.remote=!strcmp(kind,"button");
             if ((!d.remote && strcmp(kind,"direct") && strcmp(kind,"double")) || mapDoorCount>=1024 ||
                 !(d.radius>0 && d.radius<=12 && d.hold>=0 && d.hold<=5)) continue;
+            // Older indexes used the common pivot of the five stacked
+            // shutter panels. The opening starts at that jamb, not its centre.
+            if(d.remote && !strcmp(key,"mp_bloodout") && d.nx==0 && d.nz==0){
+                if(fabsf(d.gate[0]-33.84f)<.1f && (fabsf(d.gate[2]+43.81f)<.1f || fabsf(d.gate[2]+22.03f)<.1f)){
+                    d.gate[2]+=2.56f;d.nx=1;
+                }else if(fabsf(d.gate[0]-42.16f)<.1f && fabsf(d.gate[2]+38.15f)<.1f){
+                    d.gate[0]-=2.56f;d.nz=1;
+                }
+            }
             mapDoors[mapDoorCount++]=d;controls+=d.remote;
         }
         fclose(f);
@@ -328,6 +337,8 @@ static int select_map_door(Bot *b,const float *p,const float *aim,ULONGLONG t)
         if (nx*nx+nz*nz<0.5f) {nx=dx;nz=dz;}
         if(nx*x+nz*z<0) {nx=-nx;nz=-nz;}
         if(nx*dx+nz*dz<0.35f) continue;
+        if(d->remote && strstr(g_levelKey,"mp_bloodout") &&
+           (d->control[0]-d->gate[0])*nx+(d->control[2]-d->gate[2])*nz>.08f)continue;
         float nearPt[3]={d->gate[0]-0.9f*nx,p[1],d->gate[2]-0.9f*nz};
         float farPt[3]={d->gate[0]+0.95f*nx,p[1],d->gate[2]+0.95f*nz};
         float nearFloor[3],farFloor[3],stance[3];

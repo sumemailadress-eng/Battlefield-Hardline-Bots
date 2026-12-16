@@ -250,7 +250,7 @@ static void brain_paths(char *nav, size_t navSize, char *learn, size_t learnSize
     CreateDirectoryA("Thugbot_learned", NULL);
     if(strstr(g_levelKey,"_Heist0") || !strcmp(g_levelKey,"mp_bank_BloodMoney0"))
         snprintf(nav,navSize,"Thugbot_nav\\%s.objectives.nav",g_levelKey);
-    else map_path(nav, navSize, "Thugbot_nav", ".v8.nav");   // v2: door / glass crossings; v3: vault links over low obstacles; v4: water; v5: rebuilt after the water fix (doors were taken for water)
+    else snprintf(nav,navSize,"Thugbot_nav\\%s.v8.nav",g_levelKey);
     map_path(learn, learnSize, "Thugbot_learned", ".v2.learn");   // v2: fresh - v1 learned downed bodies as stuck spots
 }
 
@@ -376,6 +376,20 @@ static void nav_start(void)
     char path[160], learn[160];
     brain_paths(path, sizeof path, learn, sizeof learn);
     g_nav = nav_load(path);
+    // A copied or renamed grid may describe an entirely different mode.
+    if(g_nav && strncmp(g_nav->level,g_levelKey,sizeof g_nav->level-1)){
+        H->log("nav: rebuilding %s, header belongs to %.31s",path,g_nav->level);
+        nav_free(g_nav);g_nav=NULL;
+    }
+    playarea_load();
+    for(int a=0;g_nav && a<g_paN;a++)for(int k=0;k<g_pa[a].n;k++){
+        const float *v=g_pa[a].p[k];
+        if(!isfinite(v[0]) || !isfinite(v[1]) || fabsf(v[0])>10000 || fabsf(v[1])>10000)continue;
+        if(!nav_covers(g_nav,v[0],v[1],0)){
+            H->log("nav: rebuilding %s to include the full mode boundary",path);
+            nav_free(g_nav);g_nav=NULL;break;
+        }
+    }
     if (g_nav) { H->log("nav: loaded %s (%dx%d cells)", path, g_nav->w, g_nav->h); return; }
     // New level: cover the flags and everyone alive, plus a margin.
     float lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
@@ -391,13 +405,37 @@ static void nav_start(void)
         const float *p = soldier_pos(s);
         if (p[0] < lo[0]) lo[0] = p[0]; if (p[2] < lo[1]) lo[1] = p[2]; if (p[0] > hi[0]) hi[0] = p[0]; if (p[2] > hi[1]) hi[1] = p[2]; n++;
     }
-    if (n < 2) return;   // wait until someone has spawned
-    const float margin = 150;
+    // Include the mode boundary even before the teams have spread out.
+    // A lone human on a zero-bot server can trigger the first build too.
+    for(int a=0;a<g_paN;a++)for(int k=0;k<g_pa[a].n;k++){
+        const float *v=g_pa[a].p[k];
+        if(!isfinite(v[0]) || !isfinite(v[1]) || fabsf(v[0])>10000 || fabsf(v[1])>10000)continue;
+        for(int d=0;d<2;d++){lo[d]=fminf(lo[d],v[d]);hi[d]=fmaxf(hi[d],v[d]);}
+        n++;
+    }
+    for(int i=0;i<g_playerCount;i++){
+        void *s=bot_soldier(g_players[i]);
+        if(!s)continue;
+        const float *p=soldier_pos(s);
+        if(!p || !isfinite(p[0]) || !isfinite(p[2]))continue;
+        for(int d=0;d<2;d++){lo[d]=fminf(lo[d],p[2*d]);hi[d]=fmaxf(hi[d],p[2*d]);}
+        n++;
+    }
+    if (!n) return;
+    const float margin = g_paN ? 48.0f : 150.0f;
     g_nav = nav_create(g_levelKey, lo[0] - margin, lo[1] - margin, hi[0] + margin, hi[1] + margin, 2.0f);
     g_navBuilding = g_nav != NULL;
     if (g_nav) H->log("nav: building %s, %dx%d cells (%.0f x %.0f m)", g_levelKey, g_nav->w, g_nav->h, g_nav->w * 2.0f, g_nav->h * 2.0f);
 }
 
+static int save_mode_grid(const NavGrid *grid, const char *path)
+{
+    char temp[MAX_PATH];
+    snprintf(temp,sizeof temp,"%s.%lu.tmp",path,(unsigned long)GetCurrentProcessId());
+    if(nav_save(grid,temp) && MoveFileExA(temp,path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return 1;
+    DeleteFileA(temp);
+    return 0;
+}
 static void nav_tick(void)
 {
     if (!g_nav) { nav_start(); return; }
@@ -407,7 +445,7 @@ static void nav_tick(void)
             g_navBuilding = 0;
             char path[160], learn[160];
             brain_paths(path, sizeof path, learn, sizeof learn);
-            H->log("nav: built %s - %u rays in %.0f ms, %u vault link(s) -> %s", g_levelKey, g_nav->raysCast, g_nav->buildMs, nav_vault_links(), nav_save(g_nav, path) ? "saved" : "SAVE FAILED");
+            H->log("nav: built %s - %u rays in %.0f ms, %u vault link(s) -> %s", g_levelKey, g_nav->raysCast, g_nav->buildMs, nav_vault_links(), save_mode_grid(g_nav, path) ? "saved" : "SAVE FAILED");
             g_stairPass = 0;
         } else if (phase != g_nav->phase || H->frame % 600 == 0) {
             int cells = g_nav->w * g_nav->h;
@@ -1557,7 +1595,7 @@ static void bot_think(int i)
     if(job!=2 && (!job || (!bankJobs[i].haul && !bankJobs[i].escortOf)) && field_service(i,b,soldier,pos,team,t))return;
     if(job==2)return;
     int courier=job && bankJobs[i].haul;
-    int defendRun=courier && bankJobs[i].action==BANK_ESCAPE && bankJobs[i].leg==2;
+    int defendRun=courier && bankJobs[i].action==BANK_ESCAPE && bankJobs[i].leg==2 && bank_mode()!=3;
     if(courier && !defendRun){b->enemy=NULL;g_fight[i].state=CS_IDLE;b->pitch=0;}
     if(!job)choose_target(i, b, team, pos);
     if (b->target[0] == 0 && b->target[2] == 0) { b->fwd = b->strafe = b->turn = 0; return; }

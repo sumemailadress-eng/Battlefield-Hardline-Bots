@@ -37,9 +37,16 @@ const LIMITS = { learnRoutes: 160, learnPts: 240, vRoutes: 160, vPts: 256, pRout
 
 const safeMap = m => /^[A-Za-z0-9_]+$/.test(m || '') ? m : null;
 
+// Navigation is mode-specific. Textures, reports and learned routes belong to the level.
+const baseLevel = m => m.replace(/_[A-Z][A-Za-z0-9]*[0-9]$/, '');
+function navFile(m) {
+    const objective = path.join(NAV, m + '.objectives.nav');
+    return fs.existsSync(objective) ? objective : path.join(NAV, m + '.v8.nav');
+}
+
 // ---- the scan -> point cloud. kinds: 0 floor, 1 water, 2 wall / blocked edge
 function roadScan(map, w, h, x0, z0, cell) {
-    const text = read(path.join(LEARN, map + '.roadscan'));
+    const text = read(path.join(LEARN, baseLevel(map) + '.roadscan'));
     if (!text) return [];
     const [header, ...lines] = text.trim().split(/\r?\n/);
     const dims = header.trim().split(/\s+/).map(Number);
@@ -49,10 +56,10 @@ function roadScan(map, w, h, x0, z0, cell) {
 }
 
 function buildCloud(map) {
-    const file = path.join(NAV, map + '.v8.nav');
+    const file = navFile(map);
     const st = fs.statSync(file);
     const cacheFile = path.join(CACHE, map + '.cloud7');   // (2: + slope per point, 3: walls down from roof edges, 4: + floor surface triangles)
-    try { const c = fs.statSync(cacheFile); if (c.mtimeMs > Math.max(st.mtimeMs, fs.statSync(path.join(LEARN, map + '.roadscan'), { throwIfNoEntry: false })?.mtimeMs || 0)) return fs.readFileSync(cacheFile); } catch (e) {}
+    try { const c = fs.statSync(cacheFile); if (c.mtimeMs > Math.max(st.mtimeMs, fs.statSync(path.join(LEARN, baseLevel(map) + '.roadscan'), { throwIfNoEntry: false })?.mtimeMs || 0)) return fs.readFileSync(cacheFile); } catch (e) {}
     const buf = fs.readFileSync(file);
     const magic = buf.readUInt32LE(0);
     const x0 = buf.readFloatLE(36), z0 = buf.readFloatLE(40), cell = buf.readFloatLE(44);
@@ -188,7 +195,7 @@ function navHeader(file) {
     return { x0: b.readFloatLE(36), z0: b.readFloatLE(40), cell: b.readFloatLE(44), w: b.readInt32LE(48), h: b.readInt32LE(52) };
 }
 function waterData(map) {
-    const file = path.join(NAV, map + '.v8.nav'), st = fs.statSync(file), cacheFile = path.join(CACHE, map + '.water3');
+    const file = navFile(map), st = fs.statSync(file), cacheFile = path.join(CACHE, map + '.water3');
     let core = null;
     try { const c = fs.statSync(cacheFile); if (c.mtimeMs > st.mtimeMs) core = fs.readFileSync(cacheFile); } catch (e) {}
     const hd = navHeader(file);
@@ -213,7 +220,7 @@ function waterData(map) {
 }
 // the painted water file -> { add: [[y, cz, cx0, cx1]], erase: [[cz, cx0, cx1]] } (dropped when it was painted on another grid)
 function readWater(map, hd) {
-    const t = read(waterFile(map)), out = { add: [], erase: [] }; if (!t) return out;
+    const t = read(waterFile(baseLevel(map))), out = { add: [], erase: [] }; if (!t) return out;
     for (const l of t.split(/\r?\n/)) {
         const v = l.trim().split(/\s+/);
         if (v[0] === 'grid') { const g = v.slice(1).map(Number); if (g[3] !== hd.w || g[4] !== hd.h || Math.abs(g[0] - hd.x0) > 0.01 || Math.abs(g[1] - hd.z0) > 0.01) return { add: [], erase: [], stale: true }; }
@@ -223,7 +230,7 @@ function readWater(map, hd) {
     return out;
 }
 function saveWater(map, w) {
-    const hd = navHeader(path.join(NAV, map + '.v8.nav')), file = waterFile(map);
+    const hd = navHeader(navFile(map)), file = waterFile(baseLevel(map));
     const ok = (cz, a, b) => Number.isInteger(cz) && Number.isInteger(a) && Number.isInteger(b) && cz >= 0 && cz < hd.h && a >= 0 && b >= a && b < hd.w;
     const add = (w.add || []).map(r => r.map(Number)).filter(r => isFinite(r[0]) && ok(r[1], r[2], r[3]));
     const erase = (w.erase || []).map(r => r.map(Number)).filter(r => ok(r[0], r[1], r[2]));
@@ -278,7 +285,7 @@ const chunks = (pts, max) => { if (pts.length <= max) return [pts]; const o = []
 const plen = pts => { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]); return s; };
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
 function backup(file) { if (!fs.existsSync(file)) return; fs.mkdirSync(BACKUP, { recursive: true }); fs.copyFileSync(file, path.join(BACKUP, path.basename(file) + '.' + stamp())); }
-function saveRoutes(map, body) {
+function saveRoutes(grid, body) { const map = baseLevel(grid);
     const done = [];
     const clean = r => (r.pts || []).map(p => p.map(Number)).filter(p => p.length === 3 && p.every(isFinite));
     if (Array.isArray(body.learn)) {
@@ -323,7 +330,7 @@ function saveRoutes(map, body) {
         }
         backup(file); fs.writeFileSync(file, lines.join('\n') + (lines.length ? '\n' : '')); done.push(`${lines.length} boat patrol route(s)`);
     }
-    if (body.water && typeof body.water === 'object') done.push(saveWater(map, body.water));
+    if (body.water && typeof body.water === 'object') done.push(saveWater(grid, body.water));
     if (Array.isArray(body.exits)) {   // ways out of the water: "x y z" per line, 64 at most (pool.inc)
         const file = exitsFile(map); const ex = body.exits.map(p => (p || []).map(Number)).filter(p => p.length === 3 && p.every(isFinite)).slice(0, 64);
         backup(file); fs.writeFileSync(file, ex.map(p => p.map(f1).join(' ')).join('\n') + (ex.length ? '\n' : '')); done.push(`${ex.length} water exit(s)`);
@@ -338,14 +345,14 @@ function liveMap() {
     } catch (e) { return null; }
 }
 
-const overheadData = map => findOverhead(path.join(NAV, map + '.v8.nav')).items.map(({ nodes, ...it }) => it);
+const overheadData = map => findOverhead(navFile(map)).items.map(({ nodes, ...it }) => it);
 
 // ---- where the roads are (the tester 2026-11-06), from what the bots already learned, as binary: [scan count, trail count] as Uint32, then
 // x y z floats. <map>.roadscan = grid nodes on a road material ("w h x0 z0 cell", then one node per line; only for this grid);
 // <map>.roads = lines of "x y z x y z ..." that vehicles were driven along.
 function roadData(map) {
     const scan = [], trail = [];
-    const buf = fs.readFileSync(path.join(NAV, map + '.v8.nav'));
+    const buf = fs.readFileSync(navFile(map));
     const x0 = buf.readFloatLE(36), z0 = buf.readFloatLE(40), cell = buf.readFloatLE(44), w = buf.readInt32LE(48), h = buf.readInt32LE(52), n = w * h * L;
     const height = new Float32Array(buf.buffer.slice(buf.byteOffset + 60, buf.byteOffset + 60 + n * 4));
     for (const node of roadScan(map, w, h, x0, z0, cell)) {
@@ -407,25 +414,24 @@ const server = http.createServer((req, res) => {
         }
         if (u.pathname === '/patrolgen.js') return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, 'patrolgen.js')));
         if (u.pathname === '/api/maps') {
-            // Thugbot keeps one grid per level (mp_bank.v8.nav); a per-mode one (mp_bank_TurfWarLarge0.v8.nav) is an older
-            // copy the bots no longer load, so it is listed only when the level has no grid of its own
-            const all = fs.readdirSync(NAV).filter(f => f.endsWith('.v8.nav')).map(f => f.slice(0, -7));
-            const maps = all.filter(m => { const b = m.match(/^(.+?)_[A-Z][A-Za-z]+\d+$/); return !b || !all.includes(b[1]); }).sort();
+            const maps = [...new Set(fs.readdirSync(NAV)
+                .filter(f => /\.(v8|objectives)\.nav$/.test(f))
+                .map(f => f.replace(/\.(v8|objectives)\.nav$/, '')).filter(safeMap))].sort();
             return send(res, 200, 'application/json', JSON.stringify({ server: SERVER, maps, live: liveMap(), limits: LIMITS, features: FEATURES }));
         }
         // the map's own top-down image, read from this PC's game files (textures\\<map>.jpg + .json: re\\scripts\\fb_minimap.py)
-        if (u.pathname === '/api/texinfo' && map) { const t = fs.existsSync(path.join(__dirname, 'textures', map + '.jpg')) && read(path.join(__dirname, 'textures', map + '.json')); return send(res, 200, 'application/json', t || 'null'); }
+        if (u.pathname === '/api/texinfo' && map) { const t = fs.existsSync(path.join(__dirname, 'textures', baseLevel(map) + '.jpg')) && read(path.join(__dirname, 'textures', baseLevel(map) + '.json')); return send(res, 200, 'application/json', t || 'null'); }
         if (u.pathname === '/api/water' && map) return send(res, 200, 'application/octet-stream', waterData(map));
-        if (u.pathname === '/api/teximg' && map) return send(res, 200, 'image/jpeg', fs.readFileSync(path.join(__dirname, 'textures', map + '.jpg')));
+        if (u.pathname === '/api/teximg' && map) return send(res, 200, 'image/jpeg', fs.readFileSync(path.join(__dirname, 'textures', baseLevel(map) + '.jpg')));
         if (u.pathname === '/api/roads' && map) return send(res, 200, 'application/octet-stream', roadData(map));
         if (u.pathname === '/api/playarea' && map) {   // the play area per mode: Thugbot_learned\\<map>.playarea (re\\scripts\\fb_playarea.py)
-    const modes = {}; const txt = read(path.join(LEARN, map + '.playarea'));
+    const modes = {}; const txt = read(path.join(LEARN, baseLevel(map) + '.playarea'));
     if (txt) txt.split(/\r?\n/).forEach(l => { const w = l.trim().split(/\s+/); if (w[0] !== 'area' || w.length < 3) return; const n = +w[2], pts = []; for (let k = 0; k < n; k++) pts.push([+w[3 + k * 2], +w[4 + k * 2]]); (modes[w[1]] = modes[w[1]] || []).push(pts); });
     return send(res, 200, 'application/json', JSON.stringify(modes));
 }
 if (u.pathname === '/api/overhead' && map) return send(res, 200, 'application/json', JSON.stringify(overheadData(map)));
         if (u.pathname === '/api/cloud' && map) return send(res, 200, 'application/octet-stream', buildCloud(map));
-        if (u.pathname === '/api/routes' && map && req.method === 'GET') return send(res, 200, 'application/json', JSON.stringify({ ...loadRoutes(map), ...reportData(map), live: liveMap() === map }));
+        if (u.pathname === '/api/routes' && map && req.method === 'GET') return send(res, 200, 'application/json', JSON.stringify({ ...loadRoutes(baseLevel(map)), ...reportData(baseLevel(map)), live: liveMap() === baseLevel(map) }));
         if (u.pathname === '/api/routes' && map && req.method === 'POST') {
             let b = ''; req.on('data', d => { b += d; if (b.length > 50e6) req.destroy(); });
             req.on('end', () => { try { const done = saveRoutes(map, JSON.parse(b)); console.log(new Date().toLocaleTimeString(), map, 'saved:', done.join(', ')); send(res, 200, 'application/json', JSON.stringify({ ok: true, done })); } catch (e) { send(res, 500, 'application/json', JSON.stringify({ ok: false, error: String(e.message || e) })); } });

@@ -8,7 +8,7 @@ static unsigned g_learnedFirst;   // plans that took a learned route first (brai
 // route into that one: it counts another use). A bot that is lost - the planner found no route, or it keeps getting
 // stuck at the same spot - follows the learned route that passes near it and takes it closest to where it is going.
 #define MAX_TRAILS 32
-typedef struct Trail { void *player; int n; float pts[BL_ROUTE_PTS][3]; ULONGLONG movedAt; float last[3]; int hasLast; void *wetSoldier; ULONGLONG wetAt; float wetPos[3]; } Trail;
+typedef struct Trail { void *walker; float takeoff[3],peak; ULONGLONG takeoffAt; void *player; int n; float pts[BL_ROUTE_PTS][3]; ULONGLONG movedAt; float last[3]; int hasLast; void *wetSoldier; ULONGLONG wetAt; float wetPos[3]; } Trail;
 static unsigned g_humanVaults, g_humanDoors;
 static Trail g_trails[MAX_TRAILS];
 static unsigned g_humanRoutes, g_humanRoutesUsed;
@@ -142,6 +142,29 @@ static void human_routes_tick(void)
         if (!tr) { if (!freeTr) continue; tr = freeTr; memset(tr, 0, sizeof *tr); tr->player = pl; }
         const float *p = soldier_pos(s);
         observe_human_exit(tr,s,p,t);
+        if(tr->walker!=s || player_vehicle(pl,NULL)){
+            tr->hasLast=0;tr->takeoffAt=0;tr->walker=s;
+        }
+        // A fence vault can end at the same height and span several samples.
+        // Remember both sides of the actual crossing instead of a point in midair.
+        if(tr->hasLast && !tr->takeoffAt && p[1]-tr->last[1]>.18f){
+            memcpy(tr->takeoff,tr->last,12);tr->peak=p[1];tr->takeoffAt=t;
+        }
+        if(tr->takeoffAt){
+            float *a=tr->takeoff,d=dist2d(a,p);
+            tr->peak=fmaxf(tr->peak,p[1]);
+            if(t-tr->takeoffAt>1600 || d>5 || fabsf(p[1]-a[1])>2.3f)tr->takeoffAt=0;
+            else if(d>1.2f && tr->peak-a[1]>.46f && p[1]<tr->peak-.12f){
+                float dx=(p[0]-a[0])/d,dz=(p[2]-a[2])/d,h;
+                if(low_obstacle(a,dx,dz,fminf(d,2.8f),&h) && g_lastHitDist<d-.35f){
+                    float dir[]={dx,dz};
+                    int k=bl_note_stuck(g_learn,BL_FOOT,a,dir,(long)time(NULL));
+                    if(k>=0)bl_note_result(g_learn,k,1,1,(long)time(NULL));
+                    if(g_nav && !g_navBuilding)nav_add_link(g_nav,a,p,3.0f);
+                    tr->takeoffAt=0;
+                }
+            }
+        }
         if (tr->hasLast) human_moves(pl, tr->last, p);
         memcpy(tr->last, p, 12); tr->hasLast = 1;
         if (!tr->n) { memcpy(tr->pts[tr->n++], p, 12); tr->movedAt = t; continue; }
