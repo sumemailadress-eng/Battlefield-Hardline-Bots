@@ -1308,7 +1308,7 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
     // clears the landing. Teammates outside cover the street and both flanks.
     if (mode == 3 && team == 2 && !j->since && !j->haul && !j->escortOf &&
         !strcmp(g_levelKey, "mp_growhouse_Heist0") && goal[1] < 61 && p[1] > 63.45f &&
-        (act == BANK_GUARD || act == BANK_ARM || act == BANK_PICK)) {
+        (bankState.bags[0] || bankState.bags[1]) && (act == BANK_GUARD || act == BANK_PICK)) {
         static const float entry[] = {66.4f, 64.1f, 201.4f};
         static const float posts[][3] = {{43, 64.1f, 194}, {54, 64.1f, 187}, {78, 64.1f, 190},
                                          {88, 64.1f, 196}, {99, 64.1f, 212}, {45, 64.1f, 217},
@@ -1332,6 +1332,14 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
         if (ahead >= 6) {
             goal = posts[(i / 2 + (b->seed >> 16)) % 8];
             act = BANK_GUARD;
+        } else if (my > 1.6f && my < 22 && fabsf(p[1] - entry[1]) < .9f && !b->enemy &&
+                   foot_connector(p, entry)) {
+            // Guide the front of the queue to the head of the stairs,
+            // away from the patch of street directly above the vault.
+            b->why = "approaching vault stairs";
+            steer_towards(b, life, entry);
+            b->buttons |= BTN_SPRINT;
+            return 2;
         }
     }
     // Reserve the exact use point for nearby operators. Never offset a
