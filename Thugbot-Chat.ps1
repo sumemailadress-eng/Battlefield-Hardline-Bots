@@ -44,6 +44,35 @@ function Add-Command($line) {
     for ($k = 0; $k -lt 10; $k++) { try { Add-Content $cmdFile $line -Encoding ascii -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 50 } }
 }
 
+# Heist asks for score snapshots while packages are in play. Keep only
+# the fields needed to distinguish the pickup award from combat points.
+$watchFile = Join-Path $server 'Thugbot_heist.watch'
+$scoreFile = Join-Path $server 'Thugbot_heist.scores'
+function Save-HeistScores($row) {
+    if ($row[0] -ne 'OK' -or $row.Count -lt 4) { return }
+    $width = [int]$row[1]
+    if ($width -lt 4 -or $width -gt 40) { return }
+    $columns = $row[2..($width + 1)]
+    $keys = foreach ($field in 'name','score','kills','teamId') { [array]::IndexOf($columns,$field) }
+    if ($keys -contains -1) { return }
+    $rows = [int]$row[2+$width]
+    if ($row.Count -ne (3 + $width + $width * $rows)) { return }
+    $lines = foreach ($offset in 0..$rows) {
+        if ($offset -eq $rows) { break }
+        $base = 3 + $width + $offset * $width
+        if ($row[$base+$keys[3]] -eq '2') {
+            $name = $row[$base+$keys[0]]
+            if ($name -notmatch '[\r\n\t]') {
+                "$($row[$base+$keys[1]])`t$($row[$base+$keys[2]])`t$name"
+            }
+        }
+    }
+    try {
+        [IO.File]::WriteAllLines("$scoreFile.tmp", [string[]]@($lines))
+        if ([IO.File]::Exists($scoreFile)) { [IO.File]::Replace("$scoreFile.tmp",$scoreFile,"$scoreFile.old") }
+        else { [IO.File]::Move("$scoreFile.tmp",$scoreFile) }
+    } catch { }
+}
 $goneSince = $null
 while ($true) {
     if (-not (Get-Process bfh_server_Final -ErrorAction SilentlyContinue)) {
@@ -57,13 +86,26 @@ while ($true) {
         foreach ($w in @(@('login.plainText', $pass), @('admin.eventsEnabled', 'true'))) { $p = Packet $seq $w; $s.Write($p, 0, $p.Length); $seq++ }
         Log 'connected, events on'
         $buf = New-Object byte[] 65536; $len = 0
+        $nextScore = [datetime]::MinValue
+        $scoreSeq = 0
         while ($c.Connected) {
+            $now = [datetime]::UtcNow
+            if ($now -ge $nextScore) {
+                $nextScore = $now.AddSeconds(2)
+                if (($now - [IO.File]::GetLastWriteTimeUtc($watchFile)).TotalSeconds -lt 8) {
+                    $scoreSeq = $seq++
+                    $p = Packet $scoreSeq @('admin.listPlayers','all')
+                    $s.Write($p,0,$p.Length)
+                    $nextScore = $now.AddMilliseconds(470)
+                }
+            }
             if ($s.DataAvailable) {
                 $n = $s.Read($buf, $len, $buf.Length - $len); if ($n -le 0) { break }; $len += $n
                 $r = Parse $buf $len; $pk = $r[0]; $used = $r[1]
                 if ($used -gt 0) { [Array]::Copy($buf, $used, $buf, 0, $len - $used); $len -= $used }
                 foreach ($q in $pk) {
                     $words = $q[1]
+                    if ($q[0] -eq ($scoreSeq -bor 0x40000000)) { Save-HeistScores $words }
                     if ($words[0] -eq 'player.onChat' -and $words.Count -ge 3 -and $words[2].StartsWith('!')) {
                         $line = "chat $($words[1])|$($words[2])"
                         Log $line; Add-Command $line

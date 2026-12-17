@@ -1,6 +1,13 @@
 ThugBot patch notes
 ===================
 
+Heist carriers and extractions
+------------------------------
+* The launcher chat bridge now reads local team scores during Heist. The core matches the pickup award to a live attacker near a table or dropped package. A standalone server without the bridge uses an interaction estimate.
+* Each package gets one runner. Up to two escorts follow the runner and can switch after a recovery. Carriers split between active exits, keep the same destination across marker reordering and can reroute after a stall.
+* Growhouse attackers approach the vault from the correct staircase and clear the landing after the breach. The lower room remains heavily contested in full rounds.
+* Update the launcher files and restart the server together to enable score tracking. No route reset is required.
+
 Heist escape routes and spacing
 -------------------------------
 - Check open vault passages and stair flights in both directions on the correct floor.
