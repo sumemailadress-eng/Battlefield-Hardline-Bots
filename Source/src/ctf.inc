@@ -197,7 +197,7 @@ static int ctf_target(int i, Bot *b, int team, const float *pos)
     (void)i;
     if (!ctf_mode() || team < 1 || team > 2) return 0;
     ctf_load();
-    float mine[3], theirs[3], at[3];
+    float mine[3], theirs[3], at[3]={0};
     ctf_scan_flags();
     if (!ctf_base(team, mine) || !ctf_base(3 - team, theirs)) return 0;
     if (g_ctfFlagSeen[3 - team]) memcpy(theirs, g_ctfFlagPos[3 - team], 12);   // the enemy flag where it is right now

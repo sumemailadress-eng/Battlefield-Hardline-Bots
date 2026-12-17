@@ -1087,6 +1087,7 @@ static const float *wall_opening(Bot *b, const float *p, const float *goal, ULON
 static void bank_marker(int,int,int,const float*);
 #include "support_slots.inc"
 #include "ctf.inc"
+static int ladder_supported(const float *p); // defined with the lift and ladder helpers below
 #include "bank.inc"
 #include "rescue.inc"
 #include "mode_jobs.inc"
@@ -1597,10 +1598,19 @@ static void bot_think(int i)
     if(!b->enemy && !b->brStage && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE &&
        vault_yield(b,soldier,pos,t))return;
     int job=bank_target(i,b,team,pos,soldier,t);
+    int flagRun=0;
+    if(!job && ctf_mode() && team>=1 && team<=2){
+        void *holder=NULL;
+        float drop[3]={0};
+        if(ctf_state(team,&holder,drop)==1 && holder==b->player && ctf_target(i,b,team,pos)){
+            // A carrier must keep the home route even if combat or a supply request intervenes.
+            flagRun=job=b->objRoute=1;
+        }
+    }
     int extra=job?0:jobs_target(i,b,team,pos,soldier,t);
     if(extra==2)return;
-    int protectedRole=extra && ((jobs.mode==MJ_SQUAD && jobs.runner[i].carry>t) ||
-                               (jobs.mode==MJ_CROSS && !strcmp(b->why,"VIP escaping")));
+    int protectedRole=flagRun || (extra && ((jobs.mode==MJ_SQUAD && jobs.runner[i].carry>t) ||
+                               (jobs.mode==MJ_CROSS && !strcmp(b->why,"VIP escaping"))));
     if(extra)job=extra;
     if(!protectedRole && job!=2 && (!job || (!bankJobs[i].haul && !bankJobs[i].escortOf)) && field_service(i,b,soldier,pos,team,t))return;
     if(job==2)return;
@@ -1968,7 +1978,7 @@ static void bot_think(int i)
     if (!hold && !assisting && !b->openingUntil && !b->brStage && b->wp<b->npts && g_fight[i].state==CS_IDLE)
         aim=foot_passing_room(i,b,team,pos,aim,t);
     steer_towards(b, soldier, aim);
-    if (pool_exit(b, soldier, pos, t)) { b->why = "climbing out of water"; b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }
+    if (pool_exit(b, soldier, pos, t)) { b->why = b->poolWet ? "climbing out of water" : "leaving a depression"; b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }
     if (parachute_tick(i, b, soldier, pos, t)) { b->why = "approaching jump-off point"; b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }   // off a roof / falling
     // Just spawned: turn to face the way first (up to 1.2 s), then walk - no walking off backwards or sideways.
     if (b->spawnAt && t - b->spawnAt < 1200 && fabsf(wrap_pi(atan2f(aim[0] - pos[0], aim[2] - pos[2]) - soldier_yaw(soldier))) > 0.5f) { b->fwd = 0; b->strafe = 0; }

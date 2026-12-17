@@ -73,6 +73,20 @@ static void ladder_load_links(void)
             }
             fclose(f);
         }
+        // Placed warehouse ladders. Retain user marks and validate the
+        // approach, vertical face and upper floor before adding a shortcut.
+        if(!strcmp(g_levelKey,"mp_growhouse_Heist0")){
+            static const Ladder fixed[]={
+              {{21.72f,64.1f,248.48f},{21.72f,72.2f,250.55f},0},
+              {{13.62f,64.1f,268.f},{15.65f,72.2f,268.f},1.570796f},
+              {{19.2f,72.2f,261.2f},{19.2f,76.7f,259.2f},3.141593f}};
+            for(int k=0;k<3 && ladderCount<LADDER_MAX;k++){
+                const Ladder *l=fixed+k;
+                int seen=0;
+                for(int j=0;j<ladderCount;j++)if(dist2d(ladders[j].foot,l->foot)<1.8f && fabsf(ladders[j].foot[1]-l->foot[1])<1.5f)seen=1;
+                if(!seen && ladder_supported(l->foot) && ladder_supported(l->landing) && ladder_face(l->foot,l->facing))ladders[ladderCount++]=*l;
+            }
+        }
         ladderLoaded=1;
     }
     if(!g_nav || g_navBuilding)return;

@@ -54,12 +54,22 @@ static const float *support_position(int i, int team, const float *pos, const fl
     s->lead = 0;
     if (t < s->until)
         return s->spot;
+    // Guards assigned to the same interior must not all queue on its only stair.
+    // Split cover between the objective and the approaches on the arrival floor.
+    int perimeter = !limit && (i % 5) >= 2 && dist2d(pos, goal) > 15;
     float best = -1;
     for (int n = 0; n < 12; n++) {
         float angle = (i * 2.399963f + n * 1.91986f), r = 4.5f + ((i + n * 3) % 8);
+        int outer = perimeter && n < 8;
+        if (outer)
+            r = 14.f + ((i * 7 + n * 5) % 19);
+        float level = outer ? pos[1] : goal[1];
         float pt[3], x = goal[0] + r * sinf(angle), z = goal[2] + r * cosf(angle);
-        if (!nav_snap(g_nav, x, goal[1], z, pt) || fabsf(pt[1] - goal[1]) > 1.35f || dist2d(pt, goal) < 3.5f ||
-            dist2d(pt, goal) > 14 || !playarea_inside(pt[0], pt[2], 1) || nav_fixed_wall_blocks(goal, pt))
+        if (!nav_snap(g_nav, x, level, z, pt) || fabsf(pt[1] - level) > 1.35f || dist2d(pt, goal) < 3.5f ||
+            dist2d(pt, goal) > (outer ? 34 : 14) || !playarea_inside(pt[0], pt[2], 1) ||
+            nav_fixed_wall_blocks(goal, pt))
+            continue;
+        if (outer && dist2d(pt, pos) > dist2d(pos, goal) + 5)
             continue;
         float space = 6.f;
         for (int k = 0; k < H->botCount; k++) {
@@ -80,7 +90,7 @@ static const float *support_position(int i, int team, const float *pos, const fl
     }
     if (best < 0)
         return goal;
-    s->until = t + 4200 + (i % 7) * 320;
+    s->until = t + 12000 + (i % 7) * 650;
     return s->spot;
 }
 
@@ -93,14 +103,22 @@ static int crowd_step(int i, Bot *b, void *life, int team, const float *pos, con
         void *life;
         ULONGLONG until, check;
         float p[3];
+        int yielding;
     } step[MAX_BOTS];
     if (step[i].life != life || step[i].check < b->spawnAt) {
         step[i].life = life;
+        step[i].yielding = 0;
         step[i].until = step[i].check = 0;
     }
-    if (t < step[i].until && dist2d(pos, step[i].p) > .65f && fabsf(pos[1] - step[i].p[1]) < 1 &&
-        dist2d(pos, step[i].p) < 4.5f) {
-        steer_towards(b, life, step[i].p);
+    if (t < step[i].until && fabsf(pos[1] - step[i].p[1]) < 1 && dist2d(pos, step[i].p) < 6.f) {
+        if (dist2d(pos, step[i].p) > .75f)
+            steer_towards(b, life, step[i].p);
+        else if (step[i].yielding)
+            b->fwd = b->strafe = 0;
+        else {
+            step[i].until = 0;
+            return 0;
+        }
         b->why = "giving teammates room";
         return 1;
     }
@@ -108,27 +126,35 @@ static int crowd_step(int i, Bot *b, void *life, int team, const float *pos, con
     if (t < step[i].check)
         return 0;
     step[i].check = t + 420 + (i % 7) * 55;
-    int neighbors[MAX_BOTS], n = 0, ahead = 0;
+    int neighbors[MAX_BOTS], n = 0, ahead = 0, closeCount = 0, before = 0;
     float base = atan2f(aim[0] - pos[0], aim[2] - pos[2]), dx = sinf(base), dz = cosf(base);
     for (int k = 0; k < H->botCount; k++) {
         Bot *o = g_bot + k;
         if (k == i || !o->alive || o->inVehicle || !o->player ||
             FIELD(o->player, OFF_PLAYER_TEAM, int) != team || fabsf(o->lastPos[1] - pos[1]) > 1.35f ||
-            dist2d(pos, o->lastPos) > 5)
+            dist2d(pos, o->lastPos) > 7)
             continue;
         neighbors[n++] = k;
+        if (dist2d(pos, o->lastPos) < 3.2f) {
+            closeCount++;
+            if (k < i && step[k].until <= t)
+                before++;
+        }
         float along = (o->lastPos[0] - pos[0]) * dx + (o->lastPos[2] - pos[2]) * dz;
         if (dist2d(pos, o->lastPos) < 2.9f && (along > .2f || (along >= -.2f && k < i)))
             ahead++;
     }
-    if (n < 3 || (!waiting && ahead < 2) || (!ahead && n < 5))
+    // When a queue stops moving, leave two operators at its head.
+    // Stable priority lets the rest fan back out even in a blind alley.
+    int jam = closeCount >= 4 && before >= 2;
+    if (!jam && (closeCount < 2 || (!waiting && ahead < 2) || (!ahead && closeCount < 4)))
         return 0;
     float best = 0;
-    for (int j = 0; j < 8; j++) {
-        float a = base + ((j & 1) ? -1 : 1) * (.65f + .54f * (j / 2));
+    for (int j = 0; j < (jam ? 16 : 8); j++) {
+        float a = base + ((j & 1) ? -1 : 1) * (.65f + (jam ? .80f : .54f) * ((j % 8) / 2));
         float q[3];
-        if (!walk_side(pos, a, 2.7f, q) || !playarea_inside(q[0], q[2], 1) || nav_fixed_wall_blocks(pos, q) ||
-            !floor_continuous(pos, q))
+        if (!walk_side(pos, a, jam ? (j < 8 ? 4.25f : 2.1f) : 2.7f, q) || !playarea_inside(q[0], q[2], 1) ||
+            nav_fixed_wall_blocks(pos, q) || !floor_continuous(pos, q))
             continue;
         float gap = 3.2f;
         for (int h = 0; h < n; h++) {
@@ -137,7 +163,7 @@ static int crowd_step(int i, Bot *b, void *life, int team, const float *pos, con
             if (step[k].until > t)
                 gap = fminf(gap, dist2d(q, step[k].p));
         }
-        float score = gap + .6f * cosf(a - base);
+        float score = gap + (jam ? .12f : .6f) * cosf(a - base);
         if (gap > 1.5f && score > best) {
             best = score;
             memcpy(step[i].p, q, 12);
@@ -145,7 +171,8 @@ static int crowd_step(int i, Bot *b, void *life, int team, const float *pos, con
     }
     if (!best)
         return 0;
-    step[i].until = t + 850;
+    step[i].yielding = jam;
+    step[i].until = t + (jam ? 1800 + (i % 5) * 250 : 850);
     step[i].check = t + 2400 + (i % 7) * 130;
     b->why = "giving teammates room";
     steer_towards(b, life, step[i].p);

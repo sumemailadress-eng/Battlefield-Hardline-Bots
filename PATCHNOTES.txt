@@ -1,6 +1,14 @@
 ThugBot patch notes
 ===================
 
+Heist escape routes and spacing
+-------------------------------
+- Check open vault passages and stair flights in both directions on the correct floor.
+- Use the second Downtown tower lifts and warehouse ladder placements on Growhouse.
+- Look for the Diversion stair switch and split teammates between approaches and the vault.
+- Keep flag carriers on their home route when teammates request help.
+- Round results vary. Narrow stair landings and elevated handoffs can still delay a delivery.
+
 Door controls, transport drops and medic attempts
 ------------------------------------------------
 - Use visible, reachable button positions, check whether a shutter actually opened and walk back through the gap.

@@ -799,6 +799,26 @@ static int link_between(const NavGrid *g, int a, int b)
 }
 const char *nav_last_error(void) { return g_lastError; }
 
+// A short flight may have only one intermediate sample, without horizontal
+// neighbours. Keep the exact floor nodes instead of snapping to a floor above.
+int nav_stair_pair(const NavGrid *g,int a,int b,float off)
+{
+    if(!g || a<0 || b<0 || a>=g->w*g->h*L || b>=g->w*g->h*L || a==b ||
+       !(g->flags[a]&NAV_WALKABLE) || !(g->flags[b]&NAV_WALKABLE) ||
+       g_linkCount+2>NAV_MAX_LINKS-32 || link_between(g,a,b)>=0 || link_between(g,b,a)>=0)return 0;
+    for(int d=0;d<8;d++)if(step_node(g,a,d)==b && step_node(g,b,(d+4)%8)==a)return 0;
+    float p[3],q[3];node_pos(g,a,p);node_pos(g,b,q);
+    float len=hypotf(q[0]-p[0],q[2]-p[2]);
+    if(len<1 || len>3.2f || fabsf(q[1]-p[1])>len*.85f)return 0;
+    if(!isfinite(off)||fabsf(off)>.9f)return 0;
+    float x=off*(q[2]-p[2])/len,z=off*(p[0]-q[0])/len;
+    p[0]+=x;q[0]+=x;p[2]+=z;q[2]+=z;
+    for(int rev=0;rev<2;rev++){
+        NavLink *l=g_links+g_linkCount++;l->g=g;l->from=rev?b:a;l->to=rev?a:b;l->cost=len+1;
+        memcpy(l->a,rev?q:p,12);memcpy(l->b,rev?p:q,12);
+    }
+    return 1;
+}
 int nav_open_passage_row(const NavGrid *g, NavRayFn ray, const float *point, int row)
 {
     // Retest missing, nearly level cardinal links near an opened vault.

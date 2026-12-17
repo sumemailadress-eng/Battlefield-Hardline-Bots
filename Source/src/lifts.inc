@@ -150,6 +150,21 @@ static void lifts_link(void)
 {
     if (g_liftLinked || !g_nav || g_navBuilding) return;
     g_liftLinked = 1;
+    // The second Downtown tower is rotated 45 degrees. The local cab origins
+    // and 108.858 m rise come from the level's four placed elevators.
+    if(!strcmp(g_levelKey,"mp_downtown_Heist0")){
+        for(int k=0;k<4 && g_liftN<MAX_LIFTS;k++){
+            float x=k&1?1.28f:-3.84f,z=k&2?7.52f:-7.52f;
+            float lo[]={-84.48f+.707107f*(x-z),118.12f,-85.75f+.707107f*(x+z)};
+            float hi[]={lo[0],226.978f,lo[2]};
+            int duplicate=0;
+            for(int j=0;j<g_liftN;j++)if(dist2d(g_lifts[j].a,lo)<2 && fabsf(g_lifts[j].b[1]-hi[1])<2)duplicate=1;
+            if(duplicate || !lift_level_floor(lo) || !lift_level_floor(hi))continue;
+            Lift *l=&g_lifts[g_liftN];memset(l,0,sizeof *l);
+            memcpy(l->a,lo,12);memcpy(l->b,hi,12);l->links[0]=l->links[1]=-1;
+            if(lift_door(l,0,now_ms()) && lift_door(l,1,now_ms()))g_liftN++;
+        }
+    }
     for (int i = 0; i < g_liftN; i++) {
         Lift *l = &g_lifts[i];
         if (l->links[0] >= 0 && l->links[1] >= 0) continue;

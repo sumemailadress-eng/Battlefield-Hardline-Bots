@@ -308,7 +308,7 @@ static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t)
         // A dry pit with a planned stair/ramp exit must follow that detour, not aim at its nearest rim.
         if (!wet && b->npts && b->wp < b->npts) {
             const float *q=&b->path[b->wp*3];
-            if (fabsf(q[1]-pos[1])<0.65f && nav_segment_clear(ray_cast,pos,q) && floor_continuous(pos,q)) return 0;
+            if (dist2d(pos,q)<25 && fabsf(q[1]-pos[1])<0.65f+0.78f*dist2d(pos,q) && nav_segment_clear(ray_cast,pos,q) && floor_continuous(pos,q)) return 0;
         }
 
         if (!(wet ? pool_pick(pos, b->poolRim, b->target) : pool_rim(pos, b->poolRim))) { b->poolCool = t + 4000; return 0; }
