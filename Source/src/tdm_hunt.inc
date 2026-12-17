@@ -11,7 +11,7 @@ static HuntGoal hunts[MAX_BOTS];
 static int tdm_segment_inside(const float *a, const float *b)
 {
     playarea_load();
-    if (!g_paN) return 1;
+    if (!g_paN || g_boundsOnly) return 1;
     int steps = (int)(dist2d(a,b) / 1.5f) + 1;
     for (int j = 1; j <= steps; j++) {
         float u = (float)j / steps;

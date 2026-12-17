@@ -56,11 +56,9 @@ Hardline Blaze emulator and the server directly. Other bot counts and your in-ga
 The first time, Start-Thugbot makes Battlefield_BFH_Server\!StartServer-Bots.bat from your own
 !StartServer.bat (same name, ports and admin password) with the bots added.
 
-Then join the server from the game as usual. Bots play Conquest (Turf War) Large / Small and
-Team Deathmatch properly; in the other modes they hunt enemies.
-
-A map the bots have never seen is scanned when it first loads (10 - 60 seconds, bots use saved routes
-meanwhile). It gets better the more it is played: bots learn doors, vaults, stuck spots and routes.
+Join the server from the game as usual. The launcher lists only the modes available
+on each map. The first scan can take several minutes on a large map. Bots can use
+existing routes while the grid builds. See the mode notes below.
 
 
 SETTINGS (Battlefield_BFH_Server\Thugbot.ini)
@@ -152,12 +150,21 @@ TROUBLESHOOTING
   there are used first. "routes rebuild" re-makes the saved routes of the current map.
 - Server feels slow with 60 bots: use fewer bots per team.
 
-Known limits: vehicles are not officially supported yet (off by default, driving and flying are rough and not
-play-tested in a full round); bots don't drive boats; vaults and water exits still fail sometimes (see PATCHNOTES.txt);
-Hotwire, Crosshair and Rescue still use general combat behavior.
+GAME MODES AND NAVIGATION
+-------------------------
 
-Bank Job supports Blood Money and Heist. Blood Money teams collect and deposit cash,
-guard their vaults, raid and escort runners.
+Conquest Large and Small use capture points. Team Deathmatch uses combat patrols.
+Capture the Flag bots recover dropped flags, escort carriers and defend home bases.
+Rescue filters out inactive markers and splits rescuers between hostages and escorts.
+Crosshair uses active exits and assigns escorts when it can locate the VIP.
+Squad Heist follows the active drill, vault and loot markers in sequence.
+Bounty Hunter bots check recent takedown locations for bounties and denials.
+Hotwire needs vehicles enabled. Bots seek marked cars and try to keep them moving.
+Driving and flying are experimental. Bots do not drive boats.
+
+Blood Money teams use live vault and pile markers to collect, deposit, raid and
+escort. Bank Job keeps its custom approach routes. Bots reserve nearby support
+positions to leave room for teammates using prompts. Bottlenecks can still form.
 
 On first play, the server builds a navigation grid for each map and mode in
 Thugbot_nav. Let the first build finish during play. The log shows when the grid
@@ -174,3 +181,8 @@ for its rolling shutters. Downtown runners prefer a street exit when available.
 
 Bots infer who has a package. If a handoff fails, the team can retry the search.
 Crowded doorways, dropped bags and map-specific obstacles can still interrupt runs.
+
+The server catalog contains 240 map and mode combinations across 27 maps.
+Generated grids are local to the server. This download includes the builder.
+Mode support varies. A working grid alone does not guarantee a round win, and
+some special objectives depend on live marker updates or inferred pickups.

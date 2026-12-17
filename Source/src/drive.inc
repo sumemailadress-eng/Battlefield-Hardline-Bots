@@ -53,7 +53,7 @@ typedef struct Drive {
     float watchWaypoint[3], watchPos[3], watchDistance, watchYaw, watchArc, watchTravel;
     ULONGLONG watchAt, alternateRoadUntil, jamUntil; float jam[3];
     float merge[3];ULONGLONG mergeUntil;
-    float lastSteer; ULONGLONG cornerUntil; float corner[3], outgoing; ULONGLONG junctionLogAt; int trustLogged; int exitDone, exitOn, exitDir, reposition, repositionTries; ULONGLONG exitAt, exitProbeAt; float exitPos[3], exitTurn; int finalRun, approachRetries, approachFlag; float blockedApproach[3], failedStart[3]; ULONGLONG retryStartUntil; ULONGLONG rearAt; float rearRoom; ULONGLONG finalAt, finalChkAt; float finalPos[3]; ULONGLONG noMaskSince, navWaitAt; int checkedFront, yield; ULONGLONG startAt, lookAt, edgeAt; float freeC, freeL, freeR; void *veh; ULONGLONG progressAt, reverseUntil, stoppedSince, exitFrom, noRouteSince, traceAt; float progressPos[3], reverseTurn, roadGoal[3], planGoal[3]; int stuck; ULONGLONG turnAroundAt; float stuckYaw; int xfRejected;
+    float lastSteer; ULONGLONG cornerUntil; float corner[3], outgoing; ULONGLONG junctionLogAt; int trustLogged; int exitDone, exitOn, exitDir, reposition, repositionTries; ULONGLONG exitAt, exitProbeAt; float exitPos[3], exitTurn; int finalRun, approachRetries, approachFlag; float blockedApproach[3], failedStart[3]; ULONGLONG retryStartUntil; ULONGLONG rearAt; float rearRoom; ULONGLONG finalAt, finalChkAt; float finalPos[3]; ULONGLONG noMaskSince, navWaitAt; int checkedFront, yield; ULONGLONG cruiseAt; unsigned cruiseLeg; float lastLeg[3]; ULONGLONG startAt, lookAt, edgeAt; float freeC, freeL, freeR; void *veh; ULONGLONG progressAt, reverseUntil, stoppedSince, exitFrom, noRouteSince, traceAt; float progressPos[3], reverseTurn, roadGoal[3], planGoal[3]; int stuck; ULONGLONG turnAroundAt; float stuckYaw; int xfRejected;
                        float motionYawPos[3], stYaw, stTurn; int lastSign, xfKey, stN; ULONGLONG signAt, stAt; float lastFwd, motionPos[3], motionYaw, matrixOff, avoidTurn; ULONGLONG yieldSince; ULONGLONG motionPosAt, motionAt; int motionN; int onNet, onLine, queueing, turningAround; float netGoal[3], cross, queueGap, footAhead, speed, speedPos[3], prevErr; ULONGLONG speedAt, queueAt, queueSince, blockStillSince, passUntil, laneUntil; int crewOut; } Drive;
 static Drive g_drv[MAX_BOTS];
 // (On foot: the next time it sits in any vehicle is a new drive. Getting back into the same car kept exitFrom set: it got straight out again.)
@@ -1116,7 +1116,33 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
     if (seat == 0 && t - d->speedAt >= 300) { float ds = dist2d(vp, d->speedPos), dt = (t - d->speedAt) / 1000.0f; if (d->speedAt && dt < 2 && ds / dt < 80) d->speed = ds / dt; memcpy(d->speedPos, vp, 12); d->speedAt = t; }
     if (seat>0 && repair_exit(i,v,t)) { b->buttons=(t/250)%2 ? BTN_EXIT : BTN_BOARD_RELEASE; b->fwd=b->strafe=0; return 1; }
     if (seat==0 && repair_halt(i,b,v,t)) { b->fwd=b->strafe=b->turn=0; b->buttons=0; b->why="waiting for mechanic"; d->progressAt=t; memcpy(d->progressPos,vp,12); return 1; }
-    choose_target(i, b, team, vp);
+    int cruising=jobs_mode()==MJ_HOT && strstr(vehicle_name(v),"_HW")!=NULL;
+    if(cruising){
+        // Re-plan before reaching the end of a leg. Stay on this road component.
+        b->targetFlag=-1;b->why="cruising in marked car";
+        if(!d->cruiseAt || t>=d->cruiseAt || dist2d(vp,b->target)<52 ||
+           (d->roadGoal[0] && dist2d(vp,d->roadGoal)<12)){
+            jobs_scan(t);
+            float from[3],best=0,leg[3];
+            int start=road_point(vp,20,-1,1,NULL,from);
+            int component=start>=0 && g_roadComponent?g_roadComponent[start]:-1;
+            for(int k=0;k<jobs.n;k++){
+                ModeIcon *a=jobs.icons+k;
+                if(a->kind!=0 || dist2d(vp,a->p)<70)continue;
+                float q[3]; if(road_point(a->p,40,component,0,NULL,q)<0)continue;
+                float cost=dist2d(vp,q)+((k+3*i+d->cruiseLeg)%5)*38;
+                if(dist2d(q,d->lastLeg)<45)cost*=.4f;
+                if(cost>best){best=cost;memcpy(leg,q,12);}
+            }
+            if(best>0){
+                memcpy(d->lastLeg,vp,12);memcpy(b->target,leg,12);d->cruiseLeg++;
+                d->roadGoal[0]=0;b->npts=b->wp=0;b->planAt=0;d->cruiseAt=t+45000;
+            }else{
+                d->cruiseAt=t+1200;
+                if(!b->npts)return 1;
+            }
+        }
+    }else choose_target(i, b, team, vp);
     if (d->approachFlag != b->targetFlag + 1) {
         d->approachFlag = b->targetFlag + 1; d->approachRetries = 0; d->finalRun = 0; d->roadGoal[0] = 0;
     }
@@ -1157,7 +1183,7 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
         return 1;
     }
     if (d->exitFrom) { vehicle_exit(b, t, d, "leaving"); return 1; }
-    if (!pickup && (toTarget < VEH_ARRIVE_M || (!d->finalRun && toTarget >= 150 && (b->wp >= b->npts) && d->roadGoal[0] != 0 && dist2d(vp, d->roadGoal) < 8))) { g_driveArrivals++; const char *why0 = toTarget < VEH_ARRIVE_M ? "near the flag" : "end of the road";
+    if (!cruising && !pickup && (toTarget < VEH_ARRIVE_M || (!d->finalRun && toTarget >= 150 && (b->wp >= b->npts) && d->roadGoal[0] != 0 && dist2d(vp, d->roadGoal) < 8))) { g_driveArrivals++; const char *why0 = toTarget < VEH_ARRIVE_M ? "near the flag" : "end of the road";
         if (b->targetFlag >= 0) { g_crewCall[i].v = v; g_crewCall[i].at = t; g_crewCall[i].flag = b->targetFlag; crew_dismount(b, t, d, v, vp, b->targetFlag, toTarget, why0); } else vehicle_exit(b, t, d, why0);
         return 1; }
     // Riders on their way (at the start of a drive): wait for them, up to 10 s
@@ -2045,6 +2071,18 @@ static int vehicle_to_take(int i, const float *pos, const float *target, float *
     ULONGLONG t = now_ms();
     vehicle_take_stats(t);
     if (!g_set.vehicles) return -1;
+    if(jobs_mode()==MJ_HOT){
+        int pick=-1;float best=8;
+        for(int k=0;k<g_knownVehN;k++){
+            const float *q=g_knownVeh[k].pos;
+            if(!strstr(g_knownVeh[k].name,"_HW") || t-g_knownVeh[k].seenAt>3000 ||
+                g_knownVeh[k].occupied || fabsf(q[1]-pos[1])>3 || dist2d(target,q)>6 ||
+                (g_bot[i].noVeh==g_knownVeh[k].v && t<g_bot[i].noVehUntil))continue;
+            if(dist2d(pos,q)<best){best=dist2d(pos,q);pick=k;}
+        }
+        if(pick>=0){memcpy(vpOut,g_knownVeh[pick].pos,12);*nameOut=g_knownVeh[pick].name;}
+        return pick;
+    }
     vnet_sync(t);
     int team = FIELD(H->bots[i], OFF_PLAYER_TEAM, int);
     {   // Left a vehicle for a flag: no vehicle until that flag is ours (or 90 s), then back to it with E if it is still there and free

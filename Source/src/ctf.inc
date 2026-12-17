@@ -128,7 +128,8 @@ static int ctf_scan(int log, float bases[3][3], int found[3])
                 int k = kind(e), fl = *((unsigned char *)node + 0x268), ta = teamA(e), tb = teamB(e);
                 (*(EntXf_t *)(*(char **)e + 0xd0))(e, m);
                 n++;
-                if(log==2 && ta==0)bank_marker(k,fl,tb,m+12);
+                if(log==3)jobs_marker(k,fl,ta,tb,m+12);
+                if(log==2 && (ta==0 || k==11))bank_marker(k,fl,tb,m+12);
                 if (log==1 && n <= 60) H->log("ctfscan: entity %p class %#llx kind %d flags %#x team %d / %d at %.1f %.1f %.1f", e, (unsigned long long)((char *)cls - (char *)H->image), k, fl, ta, tb, m[12], m[13], m[14]);
                 if (bases && tb >= 1 && tb <= 2 && (m[12] || m[14])) {
                     // kind 6 (owner team) is the flag stand - the tester took team 1's flag on Snowcrash right on it (-428 207 -91);
@@ -219,9 +220,11 @@ static int ctf_target(int i, Bot *b, int team, const float *pos)
         else if (ours == 2) { goal = g_ctfFlagSeen[3 - team] ? g_ctfFlagPos[3 - team] : dropOurs; why = "picking up the dropped flag"; }
         else { goal = theirs; why = "going for the enemy flag"; }
     }
+    if(ourCarrier!=b->player)
+        goal=support_position(i,team,pos,goal,goal==mine || (ourCarrier && goal==player_pos(ourCarrier)) ? 0:3,now_ms());
     if (dist2d(goal, b->target) > 2) b->npts = dist2d(goal, b->target) > 8 ? 0 : b->npts;
     memcpy(b->target, goal, 12);
-    if (goal == mine && defender && dist2d(pos, mine) < 10) {   // holding the base: spread round it
+    if (ourCarrier!=b->player && goal == mine && defender && dist2d(pos, mine) < 10) {   // holding the base: spread round it
         float a = (float)((b->seed + (unsigned)(now_ms() / 6000)) % 628) / 100.0f, r = 3 + (float)(b->seed % 7);
         float pt[3] = { mine[0] + r * sinf(a), mine[1], mine[2] + r * cosf(a) };
         if (g_nav && !g_navBuilding && nav_snap(g_nav, pt[0], pt[1], pt[2], pt)) memcpy(b->target, pt, 12);

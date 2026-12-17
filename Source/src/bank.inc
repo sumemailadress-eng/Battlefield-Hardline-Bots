@@ -10,6 +10,8 @@ typedef struct BankJob {
     ULONGLONG walkUntil;
     ULONGLONG localAt, tryOtherAt, approachSince;
     unsigned doorChoice;
+    float exitAt[3], escapeDest[3], avoid[3];
+    ULONGLONG exitSince, avoidUntil;
 } BankJob;
 // The two table icons remain stationary. Remember the last live runner location
 // for a short recovery attempt while the native return countdown is running.
@@ -21,13 +23,16 @@ typedef struct BagRoute {
 static BagRoute bagRoute[2];
 static BankJob bankJobs[MAX_BOTS];
 static struct {
+    float money[3][3];
+    unsigned moneySeen;
     int nExits, nDoors, nTables, owner[8], nNeutral, neutralFlags[12];
     float neutral[12][3];
     float exits[8][3], doors[8][3], reserve[8][3];
     int nReserve;
     int rearOpen, frontOpen, rearChecks, frontChecks;
-    unsigned openingGrid;
-    int checked[2];
+    unsigned openingGrid, walkMask;
+    int checked[2], nAccess, accessRow;
+    float access[8][3];
     int drill, bags[2], exit, side, roof, west, knownBreach;
     float street[3];
     float top[3];
@@ -42,10 +47,11 @@ static int bank_mode(void)
 {
     return (!strcmp(g_levelKey, "mp_bank_Heist0") || !strcmp(g_levelKey, "xp25_bank_Heist0")) ? 2
            : strstr(g_levelKey, "_Heist0")                                                    ? 3
-                                           : !strcmp(g_levelKey, "mp_bank_BloodMoney0");
+                                           : strstr(g_levelKey, "_BloodMoney0") != NULL;
 }
 static void bank_reset(void)
 {
+    memset(supportSlots, 0, sizeof supportSlots);
     memset(bagRoute, 0, sizeof bagRoute);
     memset(bankJobs, 0, sizeof bankJobs);
     memset(&bankState, 0, sizeof bankState);
@@ -53,6 +59,15 @@ static void bank_reset(void)
 }
 static void bank_marker(int k, int flags, int team, const float *p)
 {
+    if (bank_mode() == 1) {
+        if ((flags & 8) && (k == 12 || (k == 11 && (team == 1 || team == 2)))) {
+            int idx = k == 12 ? 0 : team;
+            memcpy(bankState.money[idx], p, 12);
+            bankState.money[idx][1] -= idx ? .5f : 1.f;
+            bankState.moneySeen |= 1u << idx;
+        }
+        return;
+    }
     if (bank_mode() == 3) {
         if (k == 10 && team == 2 && !(flags & 8) && bankState.nReserve < 8) {
             float *dest = bankState.reserve[bankState.nReserve++];
@@ -135,6 +150,51 @@ static void heist_tables(void)
         }
     }
 }
+// These are candidate endpoints on different components of the saved grid.
+// Only bridge an actual staircase or open aisle after verifying each step.
+static void heist_check_walk(void)
+{
+    static const struct {
+        const char *key;
+        float a[3], b[3];
+    } pairs[] = {{"xp3_cistern02_Heist0", {17.3f, 59.8f, 90}, {19.3f, 60.8f, 88}},
+                 {"xp2_museum02_Heist0", {-21.8f, 67.2f, 29}, {-21.8f, 67.2f, 27}}};
+    if (!g_nav || g_navBuilding || (!bankState.bags[0] && !bankState.bags[1]))
+        return;
+    for (unsigned k = 0; k < sizeof pairs / sizeof pairs[0]; k++) {
+        if (strcmp(g_levelKey, pairs[k].key) || (bankState.walkMask & (1u << k)))
+            continue;
+        float a[3], b[3];
+        const float *lo = pairs[k].a, *hi = pairs[k].b;
+        if (!nav_snap(g_nav, lo[0], lo[1], lo[2], a) || !nav_snap(g_nav, hi[0], hi[1], hi[2], b) ||
+            dist2d(a, lo) > 1.45f || dist2d(b, hi) > 1.45f || fabsf(a[1] - lo[1]) > .5f ||
+            fabsf(b[1] - hi[1]) > .5f || fabsf(a[1] - b[1]) > 1.15f || dist2d(a, b) > 3.2f ||
+            !foot_connector(a, b) || !foot_connector(b, a))
+            continue;
+        float prev = a[1];
+        int clear = 1;
+        for (int n = 1; n <= 24; n++) {
+            float f = n / 24.f, x = a[0] + f * (b[0] - a[0]), z = a[2] + f * (b[2] - a[2]),
+                  y = a[1] + f * (b[1] - a[1]);
+            float top[] = {x, y + .52f, z}, bottom[] = {x, y - .52f, z}, hit[3], normal[3];
+            if (!ray_cast(top, bottom, hit, normal) || normal[1] < .68f || fabsf(hit[1] - prev) > .39f) {
+                clear = 0;
+                break;
+            }
+            prev = hit[1];
+        }
+        if (!clear || fabsf(prev - b[1]) > .25f)
+            continue;
+        int up = nav_add_link(g_nav, a, b, 4), down = nav_add_link(g_nav, b, a, 4);
+        if (up < 0 || down < 0) {
+            nav_disable_link(up);
+            nav_disable_link(down);
+            continue;
+        }
+        bankState.walkMask |= 1u << k;
+        H->log("heist walk: verified both directions at %.1f %.1f %.1f", a[0], a[1], a[2]);
+    }
+}
 static void bank_scan(ULONGLONG t)
 {
     if (t < bankState.next)
@@ -157,6 +217,12 @@ static void bank_scan(ULONGLONG t)
         }
         for (int a = 0; a < bankState.nDoors; a++) {
             const float *d = bankState.doors[a];
+            int seen = 0;
+            for (int k = 0; k < bankState.nAccess; k++)
+                if (dist2d(bankState.access[k], d) < 2 && fabsf(bankState.access[k][1] - d[1]) < 1.6f)
+                    seen = 1;
+            if (!seen && bankState.nAccess < 8)
+                memcpy(bankState.access[bankState.nAccess++], d, 12);
             if (a >= count || owners[a] != bankState.owner[a] || memcmp(lastDoors[a], d, 12)) {
                 H->log("heist access: %.1f %.1f %.1f team %d", d[0], d[1], d[2], bankState.owner[a]);
                 memcpy(lastDoors[a], d, 12);
@@ -170,6 +236,8 @@ static void bank_scan(ULONGLONG t)
     if (g_nav && !g_navBuilding && bank_mode() >= 2) {
         if (bankState.openingGrid != g_nav->serial) {
             bankState.openingGrid = g_nav->serial;
+            bankState.walkMask = 0;
+            bankState.accessRow = 0;
             bankState.checked[0] = bankState.checked[1] = 0;
         }
         for (int slot = 0; slot < 2; slot++) {
@@ -181,6 +249,19 @@ static void bank_scan(ULONGLONG t)
                 H->log("heist passage: %d temporary links at table %d", added, slot);
             break;
         }
+    }
+    if (bank_mode() == 3)
+        heist_check_walk();
+    // A remote entrance can be outside the table scan. Retest the actual
+    // doorway on its own floor after opening, one strip per scan.
+    if (g_nav && !g_navBuilding && bankState.nAccess && (bankState.bags[0] || bankState.bags[1])) {
+        int row = bankState.accessRow++;
+        if (row < bankState.nAccess * 7) {
+            int n = nav_open_passage_row(g_nav, ray_cast, bankState.access[row / 7], row % 7 - 3);
+            if (n)
+                H->log("heist entrance: %d links at access %d", n, row / 7);
+        } else if (row >= bankState.nAccess * 7 + 40)
+            bankState.accessRow = 0;
     }
     // The first pickup enables the extraction markers. A runner can touch
     // the package during a doorway manoeuvre before its interaction timer starts.
@@ -401,6 +482,18 @@ static const float *heist_exit(const float *selected)
     float threshold = !strcmp(g_levelKey, "mp_downtown_Heist0")    ? 200
                       : !strcmp(g_levelKey, "mp_growhouse_Heist0") ? 72
                                                                    : 1e9f;
+    // The loading crane and the raised landing are disconnected from the
+    // lower road grid. Keep the active handoff if it is the only one.
+    if (!strcmp(g_levelKey, "xp2_cargoship_Heist0"))
+        threshold = 80;
+    if (!strcmp(g_levelKey, "mp_glades_Heist0") && fabsf(selected[0] - 133.6f) < 2)
+        for (int k = 0; k < bankState.nExits; k++)
+            if (fabsf(bankState.exits[k][0] - 133.6f) > 2)
+                return bankState.exits[k];
+    if (!strcmp(g_levelKey, "xp3_cistern02_Heist0") && fabsf(selected[0]) < 2 && fabsf(selected[2]) < 2)
+        for (int k = 0; k < bankState.nExits; k++)
+            if (fabsf(bankState.exits[k][0]) > 2)
+                return bankState.exits[k];
     if (selected[1] >= threshold)
         for (int k = 0; k < bankState.nExits; k++)
             if (bankState.exits[k][1] < threshold)
@@ -428,15 +521,26 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
         {{-55, 64.2f, 15}, {-60, 64.2f, 24}, {-66, 64.2f, 15}, {-55, 64.2f, 22}},
         {{64, 64.2f, -69}, {72, 64.2f, -68}, {68, 64.2f, -74}, {61, 64.2f, -66}}};
     static const float lobby[4][3] = {{10, 65.45f, -6}, {21, 65.45f, -8}, {32, 65.45f, -5}, {39, 65.45f, 3}};
+    int bankLayout = !strcmp(g_levelKey, "mp_bank_BloodMoney0") || !strcmp(g_levelKey, "xp25_bank_BloodMoney0");
     if (mode == 1) {
+        if (!bankLayout) {
+            if (t >= bankState.next) {
+                bankState.next = t + 800;
+                bankState.moneySeen = 0;
+                ctf_scan(2, NULL, NULL);
+            }
+            if (bankState.moneySeen != 7)
+                return 0;
+            memcpy(pile, bankState.money[0], 12);
+        }
         if (j->haul) {
-            goal = vaults[team];
+            goal = bankLayout ? vaults[team] : bankState.money[team];
             act = BANK_STORE;
         } else if (role < 21) {
-            goal = posts[team - 1][(b->seed >> 15) % 4];
+            goal = bankLayout ? posts[team - 1][(b->seed >> 15) % 4] : bankState.money[team];
             act = BANK_GUARD;
         } else if (role >= 84) {
-            goal = vaults[3 - team];
+            goal = bankLayout ? vaults[3 - team] : bankState.money[3 - team];
             act = BANK_TAKE;
         } else {
             goal = pile;
@@ -446,8 +550,10 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
         bank_scan(t);
         if (j->haul && !bankState.bags[j->load])
             j->haul = 0;
-        if (!j->haul)
+        if (!j->haul) {
             j->pickupGroup = 0;
+            j->exitSince = j->avoidUntil = 0;
+        }
         if (j->haul && bankState.exit) {
             BagRoute *r = bagRoute + j->load;
             if (!j->pickupGroup) {
@@ -467,6 +573,31 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
                 goal = (j->load == upper) == aHigh ? a : z;
             }
             goal = heist_exit(goal);
+            // A carrier can be stranded under an exit. Try another active
+            // handoff after a sustained stall on the same floor.
+            if (j->exitSince && t - j->exitSince > 15000 && dist2d(j->escapeDest, goal) < 2 &&
+                (dist2d(p, goal) > 4 || fabsf(p[1] - goal[1]) > 2) && bankState.nExits > 1) {
+                memcpy(j->avoid, goal, 12);
+                j->avoidUntil = t + 32000;
+                j->exitSince = 0;
+            }
+            if (t < j->avoidUntil && dist2d(goal, j->avoid) < 2) {
+                float best = 1e9f;
+                for (int n = 0; n < bankState.nExits; n++) {
+                    const float *alt = bankState.exits[n];
+                    float cost = dist2d(alt, p) + 3 * fabsf(alt[1] - p[1]);
+                    if (dist2d(alt, j->avoid) > 2 && cost < best) {
+                        goal = alt;
+                        best = cost;
+                    }
+                }
+            }
+            if (!j->exitSince || dist2d(j->exitAt, p) > 6 || fabsf(j->exitAt[1] - p[1]) > 2 ||
+                dist2d(goal, j->escapeDest) > 2) {
+                j->exitSince = t;
+                memcpy(j->exitAt, p, 12);
+                memcpy(j->escapeDest, goal, 12);
+            }
             act = BANK_ESCAPE;
         } else if (j->haul) {
             b->why = "waiting for extraction";
@@ -776,14 +907,6 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
             if (!q)
                 continue;
             float gap = dist2d(p, q);
-            if (mode == 1) {
-                if (gap < 28) {
-                    goal = q;
-                    act = BANK_ESCORT;
-                    break;
-                }
-                continue;
-            }
             if (gap > (partner == k + 1 ? 38 : 23) || fabsf(p[1] - q[1]) > 2.5f)
                 continue;
             if (mode == 2 && ((p[0] > 11 && p[0] < 34 && p[2] > -.8f && p[2] < 12) ||
@@ -943,6 +1066,43 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
         } else
             j->garage = 0;
     }
+    // Growhouse: the lower corridor runs underneath the street. Use the
+    // east steps and follow the south ramp west until reaching street height.
+    if (mode == 3 && act == BANK_ESCAPE && !strcmp(g_levelKey, "mp_growhouse_Heist0") && p[1] < 63.8f) {
+        static const float stairs[][3] = {{89.8f, 57.3f, 228.5f},
+                                          {97.8f, 59.2f, 228.5f},
+                                          {98.2f, 59.2f, 237.4f},
+                                          {77.6f, 59.2f, 237.5f},
+                                          {60.1f, 64.1f, 237.5f}};
+        int k = p[1] < 58.8f    ? (p[0] > 88 && fabsf(p[2] - 228.5f) < 1.8f ? 1 : 0)
+                : p[2] < 235.8f ? (p[0] < 95 && p[2] < 222 ? 0 : 2)
+                : p[0] > 79     ? 3
+                                : 4;
+        goal = stairs[k];
+        if (dist2d(p, goal) < 23 && fabsf(p[1] - goal[1]) < 5.2f && foot_connector(p, goal)) {
+            memcpy(b->target, goal, 12);
+            b->targetFlag = -1;
+            b->objRoute = 1;
+            b->why = "leaving lower vault";
+            steer_towards(b, life, goal);
+            b->buttons |= BTN_SPRINT;
+            return 2;
+        }
+        act = BANK_TRANSIT;
+    }
+    // Reserve the exact use point for nearby operators. Never offset a
+    // carrier, an ongoing hold, or a portal/garage waypoint.
+    if (j->since && !j->haul && supportSlots[i].life == life)
+        supportSlots[i].used = t;
+    if (!j->haul && !j->since && !garage && !crossing &&
+        (act == BANK_GUARD || act == BANK_ARM || act == BANK_STOP || act == BANK_PICK || act == BANK_TAKE)) {
+        int cap = act == BANK_GUARD ? 0 : act == BANK_TAKE ? 4 : act == BANK_PICK ? 2 : 3;
+        const float *cover = support_position(i, team, p, goal, cap, t);
+        if (cover != goal) {
+            goal = cover;
+            act = BANK_GUARD;
+        }
+    }
     if (j->action != act || dist2d(goal, j->point) > 4 || fabsf(goal[1] - j->point[1]) > 2) {
         j->localAt = j->approachSince = 0;
         j->index = j->count = 0;
@@ -1048,8 +1208,8 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
         }
         return 1;
     }
-    int pileZone =
-        mode == 1 && goal == pile && close && p[0] > 17.72f && p[0] < 22.22f && p[2] > -10.52f && p[2] < -7.48f;
+    int pileZone = mode == 1 && goal == pile && close &&
+                   (bankLayout ? p[0] > 17.72f && p[0] < 22.22f && p[2] > -10.52f && p[2] < -7.48f : d < 1.45f);
     // Cemetery's upper objective is in shallow water. The shore search
     // otherwise steers away from the prompt as soon as the bot steps in.
     int fountain = mode == 3 && !strcmp(g_levelKey, "xp4_cemetery_Heist0") &&
@@ -1115,7 +1275,7 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
                                                                               : 1.85f))) {
         j->since = 0;
         if (((mode == 3 && act == BANK_ARM) || act == BANK_PICK || act == BANK_STORE || act == BANK_ESCAPE ||
-             (act == BANK_TAKE && goal != pile)) &&
+             (act == BANK_TAKE && (!bankLayout || goal != pile))) &&
             bank_approach(j, b, life, p, goal, t)) {
             if (mode == 3 && act == BANK_ARM && d > 3)
                 combat_tick(i, b, life, team);
@@ -1123,7 +1283,7 @@ static int bank_target(int i, Bot *b, int team, const float *p, void *life, ULON
         }
         return 1;
     }
-    if (mode == 1 && goal == pile && !pileZone) {
+    if (mode == 1 && bankLayout && goal == pile && !pileZone) {
         j->since = 0;
         steer_towards(b, life, goal);
         return 2;

@@ -89,6 +89,8 @@ static const unsigned char *drive_mask(void);   // drive.inc
 static void camp_level_reset(void);     // camp.inc
 static void ctf_level_reset(void);      // ctf.inc
 static void bank_reset(void);
+static void jobs_reset(void);
+static void jobs_marker(int,int,int,int,const float *);
 static void rescue_level_reset(void);   // rescue.inc
 static float air_below(const float *p);   // parachute.inc
 static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t);   // pool.inc
@@ -321,7 +323,7 @@ static void brain_level_reset(void)
     jumps_level_reset();
     camp_level_reset();
     ctf_level_reset();
-    rescue_level_reset();bank_reset();
+    rescue_level_reset();bank_reset();jobs_reset();
 }
 
 #include "playarea.inc"
@@ -1083,9 +1085,11 @@ static const float *wall_opening(Bot *b, const float *p, const float *goal, ULON
 #include "human_routes.inc"
 #include "route_refine.inc"
 static void bank_marker(int,int,int,const float*);
+#include "support_slots.inc"
 #include "ctf.inc"
 #include "bank.inc"
 #include "rescue.inc"
+#include "mode_jobs.inc"
 
 static int lr_users(int r)
 {
@@ -1521,6 +1525,7 @@ static void bot_think(int i)
     void *soldier = bot_soldier(player);
     ULONGLONG t = now_ms();
     if (!soldier) {
+        if(b->alive)jobs_drop(i,b,now_ms());
         if (b->alive && g_learn) bl_note_death(g_learn, b->lastPos);
         b->trailRetryAt = b->scrapeAt = b->slowSince = b->slideUntil = 0;
         b->doorId=0;b->doorCheck=b->fixedDetourUntil=0;
@@ -1592,9 +1597,14 @@ static void bot_think(int i)
     if(!b->enemy && !b->brStage && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE &&
        vault_yield(b,soldier,pos,t))return;
     int job=bank_target(i,b,team,pos,soldier,t);
-    if(job!=2 && (!job || (!bankJobs[i].haul && !bankJobs[i].escortOf)) && field_service(i,b,soldier,pos,team,t))return;
+    int extra=job?0:jobs_target(i,b,team,pos,soldier,t);
+    if(extra==2)return;
+    int protectedRole=extra && ((jobs.mode==MJ_SQUAD && jobs.runner[i].carry>t) ||
+                               (jobs.mode==MJ_CROSS && !strcmp(b->why,"VIP escaping")));
+    if(extra)job=extra;
+    if(!protectedRole && job!=2 && (!job || (!bankJobs[i].haul && !bankJobs[i].escortOf)) && field_service(i,b,soldier,pos,team,t))return;
     if(job==2)return;
-    int courier=job && bankJobs[i].haul;
+    int courier=protectedRole || (job && bankJobs[i].haul);
     int defendRun=courier && bankJobs[i].action==BANK_ESCAPE && bankJobs[i].leg==2 && bank_mode()!=3;
     if(courier && !defendRun){b->enemy=NULL;g_fight[i].state=CS_IDLE;b->pitch=0;}
     if(!job)choose_target(i, b, team, pos);
@@ -1730,7 +1740,7 @@ static void bot_think(int i)
     // (2026-11-16) Get In!: a bot a human called to their vehicle goes there first, fighting or not, and boards it the same way.
     float gvp[3]; const char *gname = "";
     int calledK = courier || (job && bankJobs[i].escortOf)?-1:getin_target(i, gvp, &gname);
-    if (calledK >= 0 || (!assisting && b->targetFlag >= 0 && g_fight[i].state == CS_IDLE && !b->enemy)) {
+    if (calledK >= 0 || (!assisting && (b->targetFlag >= 0 || (extra && jobs.mode==MJ_HOT)) && g_fight[i].state == CS_IDLE && !b->enemy)) {
         float vp[3]; const char *vname = "";
         int k = calledK >= 0 ? calledK : vehicle_to_take(i, pos, b->target, vp, &vname);
         if (calledK >= 0) { memcpy(vp, gvp, 12); vname = gname; }
@@ -1942,6 +1952,9 @@ static void bot_think(int i)
         return;
     }
     if (g_fight[i].state == CS_IDLE && !b->enemy) {
+        if(!assisting && !courier && !b->doorId && !b->openingUntil && !b->brStage && !b->takingAt &&
+           !(b->buttons & BTN_INTERACT) && !b->doorCross && !b->poolSince &&
+           crowd_step(i,b,soldier,team,pos,hold?b->target:aim,hold,t))return;
         if (!b->openingUntil && !b->brStage && mapped_door_tick(b,soldier,pos,aim,t)) return;
         const float *opening=wall_opening(b,pos,hold || aim==waitAim ? b->target : aim,t);
         if (opening) { aim=opening; hold=0; b->why="walking through doorway"; }
