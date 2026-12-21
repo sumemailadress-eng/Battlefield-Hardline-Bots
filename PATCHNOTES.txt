@@ -1,6 +1,12 @@
 ThugBot patch notes
 ===================
 
+V0.5 - Early Release
+--------------------
+This single package includes the previous V0.4.3 updates, the launcher and
+legacy control panel, both server DLLs, chat helper, map tools, bundled route
+and navigation data, and source. The notes below describe the included changes.
+
 All Modes Navigation Update
 ---------------------------
 * Bots keep a route search alive as a nearby target moves. They check the new destination for walls and floor changes before using the result.

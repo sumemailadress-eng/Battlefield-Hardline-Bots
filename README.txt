@@ -1,6 +1,12 @@
 ThugBot - player bots for a Battlefield Hardline server (BF-Portable)
 =====================================================================
-Version 0.4.3, early release. See PATCHNOTES.txt for changes.
+V0.5 - Early Release
+
+This archive contains the complete ThugBot mod. No earlier download is required.
+For a fresh install, extract the entire folder and run Setup-Thugbot.bat.
+To upgrade from V0.4.3, stop the servers and use the launcher's update feature
+or extract V0.5 into a new folder and run setup. Keep your existing server
+settings and learned routes. See PATCHNOTES.txt for changes.
 
 ThugBot fills a Battlefield Hardline dedicated server with bots that play like players: they capture and
 defend flags, fight with cover, crouch, vault, open doors, knife glass, throw grenades, use grenade
