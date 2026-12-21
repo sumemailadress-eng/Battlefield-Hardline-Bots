@@ -101,7 +101,7 @@ static const char *kit_gadget_label(int kind)
 static int faction_revive(const char *name,int cops)
 {
     const char *base=strrchr(name,'/');
-    return base && !_stricmp(base+1,cops?"U_Defib":"U_CR_Revive");
+    return !_stricmp(base ? base+1 : name,cops?"U_Defib":"U_CR_Revive");
 }
 
 static void *kit_find_gadget(void *player, int kind, int *slot)

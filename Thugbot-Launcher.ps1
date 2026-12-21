@@ -447,7 +447,8 @@ $xamlText = @'
             <TextBlock x:Name="SelPorts" Text="" FontFamily="Consolas" FontSize="11" Foreground="#8E857B" Margin="0,2,0,8"/>
             <TextBlock x:Name="SelStatus" Text="OFFLINE" FontFamily="Consolas" FontSize="13" Foreground="#8E857B" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-            <TextBlock x:Name="BotsCaption" Text="BOTS ON START" Style="{StaticResource H}" FontSize="13"/>
+            <CheckBox x:Name="ChkAutoBots" Content="Auto bot count by mode" Foreground="#EEEEEE" Margin="0,0,0,6" ToolTip="Follows mode changes during play. +/- edits the current mode on a live server or the first mode when offline. Manual counts apply on restart."/>
+            <TextBlock x:Name="BotsCaption" TextWrapping="Wrap" Text="BOTS ON START" Style="{StaticResource H}" FontSize="13"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
               <Button x:Name="BtnBotsDn" Style="{StaticResource Btn}" Content="-" Width="34" Padding="0,4"/>
               <Border BorderBrush="#38322C" BorderThickness="1" Width="64" Height="32" Margin="0,0,8,8" Background="#0E0E10">
@@ -628,7 +629,7 @@ try { $win = [Windows.Markup.XamlReader]::Parse($xamlText) } catch { Write-Host 
 function Find-Ctl([string]$name) { $win.FindName($name) }
 $ui = @{}
 foreach ($nm in 'GlowR', 'GlowB', 'LightR', 'LightW', 'LightB', 'TitleBox', 'TitleO', 'TitleB', 'TitleW', 'Slice1', 'Slice2', 'Sub', 'BtnBackStart', 'BtnBackStop', 'DotMysql', 'TxtMysql', 'DotWeb', 'TxtWeb', 'DotRedir', 'TxtRedir', 'DotEmu', 'TxtEmu',
-    'SelTitle', 'SelMap', 'SelImg', 'SelName', 'SelPorts', 'SelStatus', 'BtnBotsDn', 'BtnBotsUp', 'TxtBots', 'BotsCaption', 'BtnTixDn', 'BtnTixUp', 'TxtTix', 'ChkTicketUnranked', 'TicketScale','BtnBotsOn', 'BtnStart', 'BtnStop', 'BtnRestart', 'BtnRound', 'BtnNext', 'BtnVeh', 'BtnDiff', 'BtnAimLearn', 'BtnAimMax', 'BtnVehDmg', 'BtnBotChat', 'BtnBanter',
+    'SelTitle', 'SelMap', 'SelImg', 'SelName', 'SelPorts', 'SelStatus', 'BtnBotsDn', 'BtnBotsUp', 'TxtBots', 'ChkAutoBots', 'BotsCaption', 'BtnTixDn', 'BtnTixUp', 'TxtTix', 'ChkTicketUnranked', 'TicketScale','BtnBotsOn', 'BtnStart', 'BtnStop', 'BtnRestart', 'BtnRound', 'BtnNext', 'BtnVeh', 'BtnDiff', 'BtnAimLearn', 'BtnAimMax', 'BtnVehDmg', 'BtnBotChat', 'BtnBanter',
     'TxtProfUser', 'TxtProfPass', 'BtnProfSave', 'TxtProfState', 'BtnLearned', 'Btn3D', 'BtnClassic', 'BtnCheckUpd', 'BtnUpdate', 'RotCount', 'RotTitle', 'LstRot', 'BtnPlay', 'BtnUp', 'BtnDown', 'BtnRowMode', 'BtnRemove', 'LstMaps', 'LstModes',
     'BtnGitHub', 'BtnAdd', 'BtnAllMode', 'BtnFill', 'Log', 'TabServers', 'TabMaps', 'PageServers', 'PageMaps', 'BtnShow3D', 'LstReports', 'BtnMapReload', 'BtnMapBrowser', 'WebHost', 'WebMsg') { $ui[$nm] = Find-Ctl $nm }
 foreach ($n in 1..4) { foreach ($p in 'Card', 'CardImg', 'CardState', 'CardName', 'CardMap', 'CardPlayers', 'CardJoin') { $ui["$p$n"] = Find-Ctl "$p$n" } }
@@ -759,6 +760,67 @@ function Read-Rows($s) {
     foreach ($l in Get-Content $s.MapList) { $p = $l.Trim() -split '\s+'; if ($p.Count -ge 2 -and $p[0]) { $rows += , @($p[0], $p[1], $(if ($p.Count -ge 3) { $p[2] } else { '1' })) } }
     return , $rows
 }
+# SpawnCount is set at process creation. Always resolve against the first
+# saved rotation entry, even when the current live round is a later entry.
+$modeBotDefaults = @{
+    Hostage0=9; Hit0=9; SquadHeist0=9
+    TurfWarSmall0=31; Hotwire0=31; CashGrab0=31; CaptureTheFlag0=31
+    TurfWarLarge0=63; TeamDeathMatch0=63; Heist0=63; BloodMoney0=63
+}
+function Get-StartMode($s) {
+    $rows = Read-Rows $s
+    if (!$rows.Count) { return '' }
+    $code = [string]$rows[0][1]
+    if ($hardlineModes.Contains($code)) { return $hardlineModes[$code][0] }
+    return $code
+}
+function Get-BotKey([int]$n, [string]$mode) {
+    if ($set["AutoBots$n"] -eq '1' -and $modeBotDefaults.ContainsKey($mode)) {
+        return "ModeBots$n$mode"
+    }
+    return "Bots$n"
+}
+function Get-StartBots([int]$n, [string]$mode) {
+    $key = Get-BotKey $n $mode
+    $val = 0
+    if ([int]::TryParse([string]$set[$key], [ref]$val)) {
+        return [Math]::Max(0, [Math]::Min(63, $val))
+    }
+    if ($key -ne "Bots$n") { return $modeBotDefaults[$mode] }
+    return 63
+}
+function Get-EditMode($s) {
+    if ($set["AutoBots$($s.N)"] -eq '1' -and $s.State -eq 'live' -and $s.Info) {
+        $code = [string]$s.Info[4]
+        if ($hardlineModes.Contains($code)) { return $hardlineModes[$code][0] }
+        return $code
+    }
+    return Get-StartMode $s
+}
+function Write-BotProfile($s) {
+    $n = $s.N
+    $path = Join-Path $server "Thugbot_population.$($s.GamePort).ini"
+    if ($set["AutoBots$n"] -ne '1' -or $set["BotsOn$n"] -ne '1') {
+        [IO.File]::Delete($path)
+        return
+    }
+    $lines = foreach ($mode in $modeBotDefaults.Keys | Sort-Object) {
+        "$mode=$(Get-StartBots $n $mode)"
+    }
+    $bytes = [Text.Encoding]::ASCII.GetBytes(($lines -join [Environment]::NewLine) + [Environment]::NewLine)
+    Write-MapFile $path $bytes
+}
+function Change-Bots([int]$delta) {
+    $n = $script:sel
+    $mode = Get-EditMode $srv[$n]
+    $key = Get-BotKey $n $mode
+    $v = [Math]::Max(0, [Math]::Min(63, (Get-StartBots $n $mode) + $delta))
+    $set[$key] = "$v"
+    Write-BotProfile $srv[$n]
+    Save-Settings
+    Update-Selected
+}
+
 function Get-RotationKey($rows) {
     ($rows | ForEach-Object { $_ -join ' ' }) -join '|'
 }
@@ -856,7 +918,7 @@ function Refresh-Servers {
                 $st.Text = 'OFFLINE'; $st.Foreground = $cDim
                 $rows = Read-Rows $s
                 $mp.Text = $(if ($rows.Count) { "first: $(Map-Name $rows[0][0])  /  $(Mode-Name $rows[0][1])" } else { 'no maps in the list' })
-                $pl.Text = "$($set["Bots$n"]) bots$(if ($set["BotsOn$n"] -ne '1') { ' (Thugbot off)' })"
+                $pl.Text = "$(Get-StartBots $n (Get-StartMode $s)) bots$(if ($set["BotsOn$n"] -ne '1') { ' (Thugbot off)' })"
             }
         }
         $ui["Card$n"].BorderBrush = $(if ($n -eq $script:sel) { $cOrange } elseif ($s.State -eq 'live') { $cWhite } else { $cEdge })
@@ -877,12 +939,17 @@ function Update-Selected {
         'starting' { $ui.SelStatus.Text = 'STARTING (not answering RCON yet)...'; $ui.SelStatus.Foreground = $cOrange }
         default { $ui.SelStatus.Text = 'OFFLINE'; $ui.SelStatus.Foreground = $cDim }
     }
-    $ui.TxtBots.Text = $set["Bots$n"]
-    $ui.BotsCaption.Text = if ($s.State -eq 'live') {
-        "BOTS ON NEXT START  |  $($s.SpawnBots) AT LAST START"
-    } else { 'BOTS ON START' }
-    $targetBots = if ($set["BotsOn$n"] -eq '1') { [int]$set["Bots$n"] } else { 0 }
-    $ui.BtnRestart.Content = if ($s.State -eq 'live' -and $targetBots -ne $s.SpawnBots) { 'RESTART WITH BOT COUNT' } else { 'RESTART SERVER' }
+    $startMode = Get-EditMode $s
+    $bots = Get-StartBots $n $startMode
+    $auto = $set["AutoBots$n"] -eq '1'
+    $ui.ChkAutoBots.IsChecked = $auto
+    $ui.TxtBots.Text = "$bots"
+    $label = if ($auto -and $modeBotDefaults.ContainsKey($startMode)) { (Mode-Name $startMode).ToUpperInvariant() } else { 'BOTS' }
+    $ui.BotsCaption.Text = if ($auto -and $s.State -eq 'live') {
+        "$label TARGET"
+    } else { "$label ON START" }
+    $targetBots = if ($set["BotsOn$n"] -eq '1') { $bots } else { 0 }
+    $ui.BtnRestart.Content = if (!$auto -and $s.State -eq 'live' -and $targetBots -ne $s.SpawnBots) { 'RESTART WITH BOT COUNT' } else { 'RESTART SERVER' }
     $ui.TxtTix.Text = "$(Get-Tickets $n)"
     $ticketType = Get-TicketType $n
     $ui.ChkTicketUnranked.IsChecked = $ticketType -eq 'UNRANKED'
@@ -978,11 +1045,14 @@ function Install-Bots {
     return $true
 }
 
-function Start-Helpers {
+function Start-Helpers([int]$serverNumber = 1) {
     # chat bridge (!wp / !rec / !save ...) and route hotkeys (F5 - F11), hidden; both quit once the server is gone
     $running = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | ForEach-Object { $_.CommandLine })
     foreach ($h in @(@('Thugbot-Chat.ps1', @('-Portable', "`"$Portable`"")), @('Thugbot-Keys.ps1', @('-Portable', "`"$Portable`"", '-Player', "`"$($cfg.Name)`"")))) {
-        if ($running | Where-Object { $_ -and $_ -match [regex]::Escape($h[0]) }) { continue }
+        if ($h[0] -eq 'Thugbot-Chat.ps1') {
+            $h[1] += @('-ServerNumber', "$serverNumber")
+            if ($running | Where-Object { $_ -match 'Thugbot-Chat\.ps1' -and ($_ -match "-ServerNumber\s+$serverNumber\b" -or ($serverNumber -eq 1 -and $_ -notmatch '-ServerNumber')) }) { continue }
+        } elseif ($serverNumber -ne 1 -or ($running | Where-Object { $_ -and $_ -match [regex]::Escape($h[0]) })) { continue }
         $p = Join-Path $PSScriptRoot $h[0]
         if (-not (Test-Path $p)) { continue }
         Start-Process powershell -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$p`"") + $h[1]) -WindowStyle Hidden | Out-Null
@@ -1000,7 +1070,7 @@ function Get-TicketType([int]$n) {
     if ($set["TicketType$n"]) { return $set["TicketType$n"] }
     $path = Join-Path (Split-Path $srv[$n].MapList) 'startup.txt'
     if (Test-Path -LiteralPath $path) {
-        foreach ($line in [IO.File]::ReadLines($path)) {
+        foreach ($line in [IO.File]::ReadAllLines($path)) {
             if ($line -match '^\s*vars\.serverType\s+"?(RANKED|UNRANKED|OFFICIAL|PRIVATE)"?\s*$') { return $Matches[1].ToUpperInvariant() }
         }
     }
@@ -1017,10 +1087,18 @@ function Set-Tickets([int]$n) {
     if ($preset.Count) { $settings += ($preset[0] -replace '(?i)\s+"?true"?\s*$', ' false') }
     $settings += @($lines | Where-Object { $_ -notmatch '^\s*vars\.(serverType|preset|gameModeCounter)\b' })
     $settings += "vars.gameModeCounter $pct"
+    # A bot-only restart should not need write access to unchanged tickets.
+    if (($lines -join [Environment]::NewLine) -ceq ($settings -join [Environment]::NewLine)) { return }
     $temp = Join-Path (Split-Path $st) ([IO.Path]::GetRandomFileName())
     try {
         [IO.File]::WriteAllLines($temp, [string[]]$settings, [Text.Encoding]::ASCII)
-        [IO.File]::Replace($temp, $st, [NullString]::Value)
+        for ($attempt = 0; ; $attempt++) {
+            try { [IO.File]::Replace($temp, $st, [NullString]::Value); break }
+            catch [IO.IOException] {
+                if ($attempt -ge 5) { throw "Unable to save $st. $($_.Exception.Message)" }
+                Start-Sleep -Milliseconds 150
+            }
+        }
     } finally {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
     }
@@ -1041,22 +1119,24 @@ function Start-Bf4([int]$n) {
     if ($s.State -ne 'off') { Say "Server $n is already running."; return }
     if (-not (Start-Backend)) { return }
     $botsOn = $set["BotsOn$n"] -eq '1'
-    $bots = [int]$set["Bots$n"]
+    $bots = Get-StartBots $n (Get-StartMode $s)
     if ($botsOn) { if (-not (Install-Bots)) { return } }
     Set-Tickets $n
-    if ($botsOn -and $bots -gt 0) { $bat = Get-BotBat $s $bots } else { $bat = $s.Stock }
+    Write-BotProfile $s
+    $useBots = $botsOn -and ($bots -gt 0 -or $set["AutoBots$n"] -eq '1')
+    if ($useBots) { $bat = Get-BotBat $s $bots } else { $bat = $s.Stock }
     if (-not (Test-Path $bat)) { Say "Not found: $bat"; return }
     $rows = Read-Rows $s
     Say "Starting server $n$(if ($botsOn -and $bots -gt 0) { " with $bots bots" } else { ' (no bots)' })$(if ($rows.Count) { " on $(Map-Name $rows[0][0]), $(Mode-Name $rows[0][1])" })..."
     Start-Process -FilePath $bat -WorkingDirectory $server | Out-Null
-    if ($botsOn -and $bots -gt 0) {
+    if ($useBots) {
         $node = Get-Command node -ErrorAction SilentlyContinue
         if ($node) {
             $recorder = Join-Path $PSScriptRoot 'tools\Map3D\record.js'
             Start-Process $node.Source -ArgumentList @('"' + $recorder + '" "' + $bat + '"') -WorkingDirectory $server -WindowStyle Hidden | Out-Null
         } else { Say 'Match recording and bot chat require Node.js on the server.' }
     }
-    if ($botsOn -and $n -eq 1) { Start-Helpers }
+    if ($useBots) { Start-Helpers $n }
     Wait-Ms 1500; Refresh-Servers; Fill-Rotation
 }
 
@@ -1217,10 +1297,19 @@ $ui.LstModes.SelectedIndex = 0
 foreach ($n in 1..4) { $ui["Card$n"].Add_Click({ $t = [int]$this.Tag; Safe { Select-Server $t } }) }
 $ui.BtnBackStart.Add_Click({ Safe { if (Start-Backend) { Say 'Backend running: MySQL, web server, redirector, Hardline emulator.' } } })
 $ui.BtnBackStop.Add_Click({ Safe { Stop-Backend } })
-$ui.BtnBotsDn.Add_Click({ Safe { $n = $script:sel; $v = [Math]::Max(0, [int]$set["Bots$n"] - 1); $set["Bots$n"] = "$v"; Save-Settings; Update-Selected } })
-$ui.BtnBotsUp.Add_Click({ Safe { $n = $script:sel; $v = [Math]::Min(63, [int]$set["Bots$n"] + 1); $set["Bots$n"] = "$v"; Save-Settings; Update-Selected } })
-$ui.BtnBotsDn.Add_MouseRightButtonUp({ Safe { $n = $script:sel; $set["Bots$n"] = '0'; Save-Settings; Update-Selected } })
-$ui.BtnBotsUp.Add_MouseRightButtonUp({ Safe { $n = $script:sel; $set["Bots$n"] = '63'; Save-Settings; Update-Selected } })
+$ui.ChkAutoBots.Add_Click({ Safe {
+    $n = $script:sel
+    $set["AutoBots$n"] = if ($ui.ChkAutoBots.IsChecked) { '1' } else { '0' }
+    Write-BotProfile $srv[$n]
+    Save-Settings
+    Update-Selected
+    if ($ui.ChkAutoBots.IsChecked) { Say "Server $n follows each mode's bot count automatically." }
+    else { Say "Server $n keeps its current population until restart. Manual count saved." }
+} })
+$ui.BtnBotsDn.Add_Click({ Safe { Change-Bots -1 } })
+$ui.BtnBotsUp.Add_Click({ Safe { Change-Bots 1 } })
+$ui.BtnBotsDn.Add_MouseRightButtonUp({ Safe { Change-Bots -63 } })
+$ui.BtnBotsUp.Add_MouseRightButtonUp({ Safe { Change-Bots 63 } })
 $ui.BtnTixDn.Add_Click({ Safe { Change-Tickets -100 } })
 $ui.BtnTixUp.Add_Click({ Safe { Change-Tickets 100 } })
 $ui.BtnTixDn.Add_MouseRightButtonUp({ Safe { Change-Tickets -500 } })

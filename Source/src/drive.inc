@@ -53,6 +53,7 @@ typedef struct Drive {
     float watchWaypoint[3], watchPos[3], watchDistance, watchYaw, watchArc, watchTravel;
     ULONGLONG watchAt, alternateRoadUntil, jamUntil; float jam[3];
     float merge[3];ULONGLONG mergeUntil;
+    float rideStart[3];
     float lastSteer; ULONGLONG cornerUntil; float corner[3], outgoing; ULONGLONG junctionLogAt; int trustLogged; int exitDone, exitOn, exitDir, reposition, repositionTries; ULONGLONG exitAt, exitProbeAt; float exitPos[3], exitTurn; int finalRun, approachRetries, approachFlag; float blockedApproach[3], failedStart[3]; ULONGLONG retryStartUntil; ULONGLONG rearAt; float rearRoom; ULONGLONG finalAt, finalChkAt; float finalPos[3]; ULONGLONG noMaskSince, navWaitAt; int checkedFront, yield; ULONGLONG cruiseAt; unsigned cruiseLeg; float lastLeg[3]; ULONGLONG startAt, lookAt, edgeAt; float freeC, freeL, freeR; void *veh; ULONGLONG progressAt, reverseUntil, stoppedSince, exitFrom, noRouteSince, traceAt; float progressPos[3], reverseTurn, roadGoal[3], planGoal[3]; int stuck; ULONGLONG turnAroundAt; float stuckYaw; int xfRejected;
                        float motionYawPos[3], stYaw, stTurn; int lastSign, xfKey, stN; ULONGLONG signAt, stAt; float lastFwd, motionPos[3], motionYaw, matrixOff, avoidTurn; ULONGLONG yieldSince; ULONGLONG motionPosAt, motionAt; int motionN; int onNet, onLine, queueing, turningAround; float netGoal[3], cross, queueGap, footAhead, speed, speedPos[3], prevErr; ULONGLONG speedAt, queueAt, queueSince, blockStillSince, passUntil, laneUntil; int crewOut; } Drive;
 static Drive g_drv[MAX_BOTS];
@@ -839,6 +840,38 @@ static int vnet_leg(const float *vp, const float *target, float *path, int maxPt
     static unsigned logged; if (n >= 2 && logged++ < 30) H->log("vnet: a route part of the way - %d point(s), %.0f m closer to the flag", n, bestGain);
     return n >= 2 ? n : 0;
 }
+// A through road can pass the mansion without ending there. Join a clear
+// nearby point in the outbound direction and stop at its closest approach.
+static int riptide_depart(const float *p,const float *goal,float *path,int cap)
+{
+    if(strcmp(g_levelKey,"mp_offshore_Heist0") || (p[2]<440 && p[2]>-220))return 0;
+    int pick=-1,start=0,end=0;
+    float best=dist2d(p,goal)-65;
+    for(int k=0;k<g_vnetN;k++){
+        VRoute *r=g_vnet+k;
+        int a=-1,z=-1;float approach=best,join=18;
+        for(int n=0;n<r->n;n++){
+            float gap=dist2d(r->pts[n],goal);
+            if(gap<approach){approach=gap;z=n;}
+        }
+        if(z<0)continue;
+        for(int n=0;n<r->n;n++){
+            const float *q=r->pts[n];float d=dist2d(q,p);
+            if(d>join || fabsf(q[1]-p[1])>2 || (q[2]-p[2])*(goal[2]-p[2])<0)continue;
+            if(d>.75f && !vnet_join_clear(p,q))continue;
+            join=d;a=n;
+        }
+        if(a<0 || abs(a-z)<3 || approach+join>=best)continue;
+        best=approach+join;pick=k;start=a;end=z;
+    }
+    if(pick<0)return 0;
+    int n=0;
+    for(int q=start;n<cap;q+=end>start?1:-1){
+        memcpy(path+3*n++,g_vnet[pick].pts[q],12);
+        if(q==end)break;
+    }
+    return n;
+}
 static int vnet_path(const float *vp, const float *target, float *path, int maxPts)
 {
     // (the Fun-Bots roads imported for the Second Assault maps are road stretches, not flag-to-flag trips: any route that
@@ -1112,10 +1145,21 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
       if (!strncmp(nm, "MSP", 3) && seat == 0) { static unsigned msp; if (!d->exitFrom && msp++ < 5) H->log("drive: %s - a mobile spawn truck, not driven (it stayed put with any input)", nm); vehicle_exit(b, t, d, "spawn truck"); return 1; } }
     if (seat == 0) { if (vehicle_xf_pick_moving(v, fabsf(d->lastFwd) > 0.5f && !d->exitFrom)) d->progressPos[0] = d->progressPos[2] = 0; vp = veh_pos(v); if (!vp) { vehicle_exit(b, t, d, "no car position"); return 1; } }
     if (!d->progressPos[0] && !d->progressPos[2]) memcpy(d->progressPos, vp, 12);
+    if (seat == 0 && d->startAt==t)memcpy(d->rideStart,vp,12);
     if (seat == 0) drive_motion(d, v, vp, t);
     if (seat == 0 && t - d->speedAt >= 300) { float ds = dist2d(vp, d->speedPos), dt = (t - d->speedAt) / 1000.0f; if (d->speedAt && dt < 2 && ds / dt < 80) d->speed = ds / dt; memcpy(d->speedPos, vp, 12); d->speedAt = t; }
     if (seat>0 && repair_exit(i,v,t)) { b->buttons=(t/250)%2 ? BTN_EXIT : BTN_BOARD_RELEASE; b->fwd=b->strafe=0; return 1; }
     if (seat==0 && repair_halt(i,b,v,t)) { b->fwd=b->strafe=b->turn=0; b->buttons=0; b->why="waiting for mechanic"; d->progressAt=t; memcpy(d->progressPos,vp,12); return 1; }
+    // A crew that spawned seated never ran the on-foot vehicle selector.
+    if(!seat && bank_mode()==3 && b->jobCar!=v && (bankState.nDoors || bankState.nTables)){
+        unsigned pick=(unsigned)i/2;
+        const float *dock=bankState.nDoors ? bankState.doors[pick%bankState.nDoors] :
+                                              bankState.bag[pick%bankState.nTables];
+        b->jobCar=v;b->jobRideUntil=t+90000;
+        memcpy(b->jobDest,dock,12);
+        b->npts=b->wp=0;b->planAt=0;d->roadGoal[0]=0;
+        H->log("drive: %s assigned vault from %.0f m",(char*)b->player+OFF_PLAYER_NAME,dist2d(vp,dock));
+    }
     int cruising=jobs_mode()==MJ_HOT && strstr(vehicle_name(v),"_HW")!=NULL;
     if(cruising){
         // Re-plan before reaching the end of a leg. Stay on this road component.
@@ -1142,6 +1186,17 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
                 if(!b->npts)return 1;
             }
         }
+    }else if(b->jobCar==v && bank_mode()){
+        b->targetFlag=-1;
+        memcpy(b->target,b->jobDest,12);
+        b->why=seat ? "riding" : "driving to objective";
+        if(!seat && (t>=b->jobRideUntil || (t>d->startAt+22000 && d->speed<2 &&
+           dist2d(vp,d->rideStart)<15 && dist2d(vp,b->target)>90))){
+            g_crewCall[i].v=v;g_crewCall[i].at=t;g_crewCall[i].flag=-1;
+            b->noVeh=v;b->noVehUntil=t+45000;
+            b->jobWalkUntil=t+30000;
+            vehicle_exit(b,t,d,"objective trip timed out");return 1;
+        }
     }else choose_target(i, b, team, vp);
     if (d->approachFlag != b->targetFlag + 1) {
         d->approachFlag = b->targetFlag + 1; d->approachRetries = 0; d->finalRun = 0; d->roadGoal[0] = 0;
@@ -1162,13 +1217,26 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
         }
     }
     float toTarget = dist2d(vp, b->target);
+    if(!seat && b->jobCar==v && !pickup && (toTarget<40 ||
+       (d->onNet && b->npts && b->wp>=b->npts && dist2d(vp,b->path+3*(b->npts-1))<10))){
+        if(!d->exitFrom){
+            H->log("drive: %s finishes objective ride %.0f m away", (char*)b->player+OFF_PLAYER_NAME,toTarget);
+            g_driveArrivals++;
+            g_crewCall[i].v=v;g_crewCall[i].at=t;g_crewCall[i].flag=-1;
+        }
+        b->jobWalkUntil=t+30000;b->noVeh=v;b->noVehUntil=t+45000;
+        vehicle_exit(b,t,d,"walk from road to objective");return 1;
+    }
 
     // everyone: a car that has stood still for 3 s is left (the driver arrived, or gave up)
     float moved = dist2d(vp, d->progressPos);
     if (seat != 0) {
         if (v == g_kickVeh && t < g_kickUntil) { b->noVeh = v; b->noVehUntil = t + 30000; vehicle_exit(b, t, d, "told to get out"); return 1; }
         if (d->exitFrom && b->crewVeh == v) { vehicle_exit(b, t, d, "dismount for flag"); return 1; }
-        for (int o = 0; o < H->botCount; o++) if (o != i && g_crewCall[o].v == v && t - g_crewCall[o].at < 15000) { crew_dismount(b, t, d, v, vp, g_crewCall[o].flag, toTarget, "passenger"); return 1; }
+        for (int o = 0; o < H->botCount; o++) if (o != i && g_crewCall[o].v == v && t - g_crewCall[o].at < 15000) { if(g_crewCall[o].flag<0){
+                b->jobWalkUntil=t+30000;b->noVeh=v;b->noVehUntil=t+45000;
+                vehicle_exit(b,t,d,"objective drop-off");
+            }else crew_dismount(b, t, d, v, vp, g_crewCall[o].flag, toTarget, "passenger"); return 1; }
         b->buttons |= BTN_LEAN;   // lean out of the window (Z): the seat then becomes a shooting one
         if (gunner_think(i, b, v, seat, team)) { b->buttons |= BTN_LEAN; b->roll = b->turn; b->yawIn = b->turn; }   // a gun seat (boat turret ...): aim and fire (traverse on roll as well as yaw: AltBotMod)
         if (t - d->progressAt > 3000) { if (moved < 1.0f) { if (!d->stoppedSince) d->stoppedSince = t; } else d->stoppedSince = 0; memcpy(d->progressPos, vp, 12); d->progressAt = t; }
@@ -1259,7 +1327,11 @@ static int vehicle_think(int i, Bot *b, void *v, int seat, int team)
             vn = vnet_path(vp, b->target, tryPath, BRAIN_PATH_MAX);
             if (vn && dist2d(vp, tryPath) > 25) vn = 0;
             if (vn) memcpy(b->path, tryPath, (size_t)vn * 12);
-        } else vn = (d->approachRetries || t < d->alternateRoadUntil) ? 0 : vnet_path(vp, b->target, b->path, BRAIN_PATH_MAX);
+        } else if(d->approachRetries || t<d->alternateRoadUntil)vn=0;
+        else {
+            vn=b->jobCar==v && !pickup?riptide_depart(vp,b->target,b->path,BRAIN_PATH_MAX):0;
+            if(!vn)vn=vnet_path(vp,b->target,b->path,BRAIN_PATH_MAX);
+        }
         if (vn && g_vnetLead && dist2d(vp, b->path) > 20) {   // it starts away from the car: by road to its start, not straight at it through the walls
             static float lead[BRAIN_PATH_MAX * 3];
             int ln = nav_find_path(g_nav, ray_cast, from[0], from[1], from[2], b->path[0], b->path[1], b->path[2], lead, BRAIN_PATH_MAX);
@@ -2131,12 +2203,14 @@ static int vehicle_to_take(int i, const float *pos, const float *target, float *
         if (!rideHeli && kv->claimedBy >= 0 && kv->claimedBy != i && t < kv->claimUntil) { g_vt[8]++; continue; }
         if (g_bot[i].noVeh == kv->v && t < g_bot[i].noVehUntil) continue;
         int air = name_is_air(kv->name);
+        if(bank_mode() && (air || fabsf(pos[1]-kv->pos[1])>4 || dist2d(pos,kv->pos)>toFlag*.32f))continue;
         if (rideHeli && dist2d(pos, kv->pos) > 40) continue;
         if (air && (t < kv->skipUntil || dist2d(pos, kv->pos) > 80)) continue;   // (helicopters at base: walk up to 80 m for one, earlier development code)
         if (!air && toFlag < 80) continue;
         if (dist2d(pos, kv->pos) >= bd + (air ? 40 : 0)) { g_vt[5]++; continue; }
         if (dist2d(kv->pos, target) > toFlag + 30) { g_vt[6]++; continue; }   // not one well away from the flag (30 m of detour is fine: at HQ the cars are often parked behind where bots spawn)
-        if (!rideHeli && !air && g_vnetN > 0) { static float tmp[BRAIN_PATH_MAX * 3]; if (!vnet_path(kv->pos, target, tmp, BRAIN_PATH_MAX)) { g_vt[7]++; continue; } }   // (this map has saved vehicle routes: only trips they cover)
+        if (!rideHeli && !air && g_vnetN > 0) { static float tmp[BRAIN_PATH_MAX * 3]; int count=vnet_path(kv->pos,target,tmp,BRAIN_PATH_MAX);
+            if (!count || (bank_mode() && dist2d(pos,kv->pos)+dist2d(tmp+3*(count-1),target)>toFlag-35)) { g_vt[7]++; continue; } }   // (this map has saved vehicle routes: only trips they cover)
         float d = dist2d(pos, kv->pos) - (air ? 40 : 0);   // (helicopters first)
         if (d < bd) { bd = d; best = k; }
     }

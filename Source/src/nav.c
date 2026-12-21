@@ -591,6 +591,7 @@ static int nearest_node(const NavGrid *g, float x, float y, float z)
 }
 
 // True if walking straight from node a to cell of node b stays on connected nodes (for string pulling).
+static int recent_walk_loop(const NavGrid *g,int node);
 static int straight_walkable(const NavGrid *g, int a, int b)
 {
     int bc = b / L;
@@ -604,6 +605,9 @@ static int straight_walkable(const NavGrid *g, int a, int b)
         for (d = 0; d < 8; d++) if (kDir[d][0] == mx && kDir[d][1] == mz) break;
         node = step_node(g, node, d);
         if (node < 0 || (g_pathMask && !g_pathMask[node])) return 0;
+        // Never smooth a detour back across the same failed floor cells.
+        // Adjacent A* edges remain available through mandatory doorways.
+        if(!g_pathMask && node!=b && recent_walk_loop(g,node))return 0;
         if (g_pathMask && g_pathMask[node] == 5 && node != b) return 0;   // no short cut past a tree trunk
         if (!g_pathMask && TREE_DIST(g) && TREE_DIST(g)[node] <= TREE_NEAR_DM && node != b) return 0;
         x += mx;
@@ -614,6 +618,31 @@ static int straight_walkable(const NavGrid *g, int a, int b)
 
 // A soldier is ~0.8 m wide: test the centre line and lines offset BODY_HALF_WIDTH to each side, at knee and chest height.
 #define BODY_HALF_WIDTH 0.6f   // (a little more than a body: straightened legs keep off walls and corners)
+// A straight stair flight can exceed the usual walking grade. Confirm
+// short steps and shoulder clearance before allowing the steeper move.
+int nav_stair_clear(NavRayFn ray,const float *a,const float *b)
+{
+    float dx=b[0]-a[0],dz=b[2]-a[2],dy=b[1]-a[1],d=hypotf(dx,dz);
+    if(!ray || d<.35f || d>3.2f || fabsf(dy)<.25f || fabsf(dy)>d*1.05f+.12f ||
+       nav_fixed_wall_blocks(a,b))return 0;
+    int n=(int)ceilf(d/.32f);
+    float prev=a[1];
+    for(int j=1;j<=n;j++){
+        float u=(float)j/n,y=a[1]+u*dy;
+        float hi[]={a[0]+u*dx,y+.55f,a[2]+u*dz},lo[]={hi[0],y-.55f,hi[2]},hit[3],normal[3];
+        if(!ray(hi,lo,hit,normal) || normal[1]<.55f ||
+           fabsf(hit[1]-y)>.38f || fabsf(hit[1]-prev)>.49f ||
+           (hit[1]-prev)*(dy>0?1:-1)<-.16f)return 0;
+        prev=hit[1];
+    }
+    for(int k=-1;k<=1;k++)for(int h=0;h<2;h++){
+        float x=-dz*.29f*k/d,z=dx*.29f*k/d,y=h?1.48f:.58f;
+        float from[]={a[0]+x,a[1]+y,a[2]+z},to[]={b[0]+x,b[1]+y,b[2]+z};
+        if(ray(from,to,NULL,NULL))return 0;
+    }
+    return 1;
+}
+
 int nav_segment_clear(NavRayFn ray, const float *a, const float *b)
 {
     if (!g_pathMask && nav_fixed_wall_blocks(a,b)) return 0;
@@ -666,11 +695,42 @@ int nav_direct_route(const NavGrid *g,NavRayFn ray,const float *from,const float
 // staircase up from the river made the whole lower quay a trap for the rest of the round.
 #define NAV_BLOCK_MS   (3 * 60 * 1000.0)
 #define MAX_NAV_BLOCKS 1024
-static struct { const NavGrid *g; int w, h, node, nb, d; double until; } g_blocks[MAX_NAV_BLOCKS];
+static struct { const NavGrid *g; int w, h, node, nb, d, reverse; double until; } g_blocks[MAX_NAV_BLOCKS];
 static int g_blockNext;
+// A failed pedestrian waypoint gets a short cost penalty, scoped to one
+// layer. Keep the grid, door links and vehicle paths intact.
+static struct { const NavGrid *grid; int node; double until; } avoidFoot[2048];
+void nav_avoid_foot_point(const NavGrid *g, const float *point)
+{
+    int n=nearest_node(g,point[0],point[1],point[2]);
+    if(n<0 || fabsf(g->height[n]-point[1])>1.0f) return;
+    float a[3]; node_pos(g,n,a);
+    if(hypotf(a[0]-point[0],a[2]-point[2])>g->cell) return;
+    int slot=n%2048;
+    avoidFoot[slot].grid=g; avoidFoot[slot].node=n; avoidFoot[slot].until=now_ms()+45000;
+}
+static float foot_drop_cost(const NavGrid *g,int cur,int nb,float climb,int rescueWalk)
+{
+    if(climb < -1.8f && !(g->flags[nb]&NAV_WATER)){
+        // This window overlooks a lower interior. The ledge probe
+        // clears the sill but a standing soldier cannot pass it.
+        if(rescueWalk && !strcmp(g->level,"mp_bloodout_Hostage0")){
+            float p[3];node_pos(g,cur,p);
+            if(p[0]>-59 && p[0]<-51 && p[2]>-47 && p[2]<-43 && p[1]>72)return -1;
+        }
+        return rescueWalk?48.f:8.f;
+    }
+    return 0;
+}
+static float foot_penalty(const NavGrid *g,int n,double t)
+{
+    int slot=n%2048;
+    return avoidFoot[slot].grid==g && avoidFoot[slot].node==n && t<avoidFoot[slot].until ? 80.f : 0.f;
+}
 static void nav_blocks_forget(const NavGrid *g)
 {
     for (int k = 0; k < MAX_NAV_BLOCKS; k++) if (g_blocks[k].g == g) g_blocks[k].g = NULL;
+    for(int k=0;k<2048;k++) if(avoidFoot[k].grid==g) avoidFoot[k].grid=NULL;
 }
 // A record still describes this grid: same grid, same size, nodes inside it (an old map's records once wrote past
 // the end of a new grid allocated at the old address - 6 crashes on the AM1 test box, 1 s after "level ready").
@@ -689,7 +749,7 @@ int nav_unblock_expired(NavGrid *g, int all)
         if (!block_ok(g, k)) { g_blocks[k].g = NULL; continue; }
         if (!all && t < g_blocks[k].until) continue;
         g->edges[g_blocks[k].node] |= (unsigned char)(1 << g_blocks[k].d);
-        g->edges[g_blocks[k].nb] |= (unsigned char)(1 << ((g_blocks[k].d + 4) & 7));
+        if(g_blocks[k].reverse) g->edges[g_blocks[k].nb] |= (unsigned char)(1 << ((g_blocks[k].d + 4) & 7));
         g_blocks[k].g = NULL;
         n++;
     }
@@ -707,14 +767,16 @@ int nav_block_towards(NavGrid *g, float x, float y, float z, float tx, float tz)
         int nb = step_node(g, node, d);
         if (nb < 0) continue;
         if (!(g->edges[node] & (1 << d))) continue;
+        // A drop is one-way. The opposite bit may lead to a different floor.
+        int reverse=step_node(g,nb,(d+4)&7)==node;
         g->edges[node] &= (unsigned char)~(1 << d);
-        g->edges[nb] &= (unsigned char)~(1 << ((d + 4) & 7));
+        if(reverse) g->edges[nb] &= (unsigned char)~(1 << ((d + 4) & 7));
         int k = g_blockNext++ % MAX_NAV_BLOCKS;
         if (g_blocks[k].g == g && block_ok(g, k)) {   // (the oldest record is overwritten: put its link back first)
             g->edges[g_blocks[k].node] |= (unsigned char)(1 << g_blocks[k].d);
-            g->edges[g_blocks[k].nb] |= (unsigned char)(1 << ((g_blocks[k].d + 4) & 7));
+            if(g_blocks[k].reverse) g->edges[g_blocks[k].nb] |= (unsigned char)(1 << ((g_blocks[k].d + 4) & 7));
         }
-        g_blocks[k].g = g; g_blocks[k].w = g->w; g_blocks[k].h = g->h; g_blocks[k].node = node; g_blocks[k].nb = nb; g_blocks[k].d = d; g_blocks[k].until = now_ms() + NAV_BLOCK_MS;
+        g_blocks[k].g = g; g_blocks[k].w = g->w; g_blocks[k].h = g->h; g_blocks[k].node = node; g_blocks[k].nb = nb; g_blocks[k].d = d; g_blocks[k].reverse=reverse; g_blocks[k].until = now_ms() + NAV_BLOCK_MS;
         removed++;
     }
     return removed;
@@ -1488,6 +1550,7 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
             snprintf(g_lastError,sizeof g_lastError,"navigation allocation failed");return 0;
         }
     }
+    int rescueWalk=!g_pathMask && strstr(g->level,"Hostage")!=NULL;
     curStamp += 2;   // stamp = curStamp: open (gs/from valid); curStamp + 1: closed
     if(!curStamp){memset(stamp,0,(size_t)n*sizeof *stamp);curStamp=2;}
     int hn = 0, found = 0, count = 0, closedCount = 0;
@@ -1498,6 +1561,7 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
     const unsigned char *g_roadMask = ROAD_MASK(g), *g_treeDist = TREE_DIST(g);   // (only this grid's tables)
     // vehicles: the full weight too (0.5 kept it exact for the cheap paved roads - and searched half of a big map: a
     // Damavand re-route froze the server 1.5 s); a road-hugging route a little less than perfect plans in a fraction
+    double footTime=now_ms();
     float hw = ASTAR_HEURISTIC_WEIGHT * (g_pathMask ? 1.0f : g_roadMask ? 0.6f : 1.0f);
     int maxExpanded = g_syncMaxExpanded > 0 ? g_syncMaxExpanded : 60000;   // (an unreachable goal used to search a whole big map - ~100 ms - and bots retried every second)
     gs[start] = 0; from[start] = -1; stamp[start] = curStamp;
@@ -1523,6 +1587,13 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
             if (!g_pathMask && g_treeDist && g_treeDist[nb] <= TREE_NEAR_DM) mul *= 6.0f;   // round a tree, not into it
             if (!g_pathMask && g->edges[nb] != 0xff && !(g->flags[nb] & NAV_WATER)) mul *= 1.5f;   // beside a wall / edge: a cell off it where there is room
             float cost = gs[cur] + step * mul + (climb > 0 ? climb * 2.0f : 0);
+            if(!g_pathMask) {
+                cost+=foot_penalty(g,nb,footTime);
+                // Prefer a continuous slope over climbing a narrow wall cap and dropping off it.
+                float drop=foot_drop_cost(g,cur,nb,climb,rescueWalk);
+                if(drop<0)continue;
+                cost+=drop;
+            }
             if (CLOSED(nb)) continue;
             if (!SEEN(nb) || cost < gs[nb]) {
                 gs[nb] = cost;
@@ -1542,7 +1613,7 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
             if (nl < 0) continue;
             int nb = nc * L + nl;
             if (g_pathMask && !g_pathMask[nb]) continue;
-            float cost = gs[cur] + g->cell + (g_pathMask ? 2.0f : FENCE_COST);
+            float cost = gs[cur] + g->cell + (g_pathMask ? 2.0f : FENCE_COST + foot_penalty(g,nb,footTime));
             if (CLOSED(nb)) continue;
             if (!SEEN(nb) || cost < gs[nb]) {
                 gs[nb] = cost;

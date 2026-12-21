@@ -163,6 +163,19 @@ static int ladder_tick(int i,Bot *b,void *s,const float *p,ULONGLONG t)
             if(going){r->path=*l;r->active=1;r->down=down;r->trial=0;break;}
         }
         if(!r->active){
+            // A mapped rising stairway already provides a way up. Never
+            // probe the wall beside it just because the exit is overhead.
+            // A speculative climb is a fallback for a failed walk search.
+            // Keep an active path and allow an in-flight search to finish.
+            int request=nav_path_state(i,NULL);
+            if((b->wp>=0 && b->wp<b->npts) || request>0 ||
+               (p[1]>220 && b->target[1]>p[1]+2 && !strcmp(g_levelKey,"mp_downtown_Heist0")))
+                return 0;
+            // The Hills stairwell overlaps the hostage floor in X/Z.
+            // Use its walkable approaches instead of probing the wall below.
+            if(!strcmp(g_levelKey,"mp_hills_Hostage0") &&
+               p[0]>24 && p[0]<50 && p[1]>302 && p[1]<310 &&
+               p[2]>-12 && p[2]<33)return 0;
             // Test an obstructed approach to a nearby higher route point. A plain wall times out.
             const float *goal=next;
             if(goal[1]-p[1]<2.6f && dist2d(p,b->target)<16)goal=b->target;

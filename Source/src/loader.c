@@ -45,7 +45,7 @@ static void host_log(const char *fmt, ...)
     LeaveCriticalSection(&g_logLock);
 }
 
-// The core is copied to ThugbotCore.loaded.dll before loading, so ThugbotCore.dll stays writable for a rebuild.
+// Give each game port its own copy so concurrent servers never overwrite a loaded DLL.
 static void core_unload(void)
 {
     if (!g_core) return;
@@ -60,8 +60,8 @@ static void core_load(void)
     char src[MAX_PATH + 32], dst[MAX_PATH + 32];
     core_unload();
     snprintf(src, sizeof src, "%s\\ThugbotCore.dll", g_dir);
-    snprintf(dst, sizeof dst, "%s\\ThugbotCore.loaded.dll", g_dir);
-    if (!CopyFileA(src, dst, FALSE)) { host_log("core: no %s (error %lu)", src, GetLastError()); return; }
+    snprintf(dst, sizeof dst, "%s\\ThugbotCore.%d.loaded.dll", g_dir, g_host.gamePort);
+    if (!CopyFileA(src, dst, FALSE)) { host_log("core: cannot copy %s to %s (error %lu)", src, dst, GetLastError()); return; }
     g_core = LoadLibraryA(dst);
     if (!g_core) { host_log("core: LoadLibrary failed (error %lu)", GetLastError()); return; }
     ThugbotInit_t init = (ThugbotInit_t)GetProcAddress(g_core, "thugbot_init");

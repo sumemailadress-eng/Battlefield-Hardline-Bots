@@ -468,7 +468,10 @@ static void *pick_enemy(int i, Fight *f, void *soldier, int team, float *distOut
         if (d > P->detectRange * (alert ? 1.2f : 1.0f) || fabsf(q[1] - p[1]) > 40) continue;
         float ang = fabsf(wrap_pi(atan2f(q[0] - p[0], q[2] - p[2]) - yaw)) * 57.29578f;
         if (pl != f->target && d > 12 && !alert && ang > P->fov * 0.5f) continue;
-        c[nc].pl = pl; c[nc].d = d; c[nc].score = d - (pl == f->target ? 25.0f : 0) - (pl == f->hitBy && t - f->hurtAt < 5000 ? 40.0f : 0); nc++;
+        c[nc].pl = pl; c[nc].d = d; c[nc].score = d - (pl == f->target ? 25.0f : 0) - (pl == f->hitBy && t - f->hurtAt < 5000 ? 40.0f : 0);
+        // Only prioritize a pursued carrier among ordinary visible candidates.
+        if(team==1 && g_bot[i].pursuitTarget==pl && t<g_bot[i].pursuitUntil)c[nc].score-=22.f;
+        nc++;
     }
     for (int rays = 0; rays < 8 && rays < nc; rays++) {
         int m = rays;
@@ -582,14 +585,14 @@ static int find_cover(int i, void *soldier, const float *threatEye, float *out)
             float ang = a * 0.5235988f + r * 0.26f, pt[3];
             if (!r) memcpy(pt, me, 12);
             else if (!nav_snap(g_nav, me[0] + sinf(ang) * radii[r], me[1], me[2] + cosf(ang) * radii[r], pt)) continue;
-            if (fabsf(pt[1] - me[1]) > 3) continue;
+            if (fabsf(pt[1] - me[1]) > 1.35f) continue;
             float td = dist2d(pt, threatEye);
             if (td < 10 || (r && td < myD - 2)) continue;   // not towards the threat
             float hit[3], chest[3] = { pt[0], pt[1] + 1.0f, pt[2] }, low[3] = { pt[0], pt[1] + 0.6f, pt[2] };
             // Covered (crouched): the threat's ray to our crouched chest stops within 2.5 m in front of the spot.
             if (!ray_cast(threatEye, chest, hit, NULL) || dist2d(hit, pt) > 2.5f || !ray_cast(threatEye, low, NULL, NULL)) continue;
             float score = radii[r] + (myD - td) * 0.3f;
-            if (r && !nav_direct_route(g_nav, ray_cast, me, pt)) score += 6;   // not a straight walk: a little dearer
+            if (r && !nav_direct_route(g_nav, ray_cast, me, pt)) continue;   // not a straight walk: a little dearer
             if (score < best) { best = score; memcpy(out, pt, 12); found = 1; }
         }
     return found;
@@ -1104,7 +1107,7 @@ static void combat_tick_inner(int i, Bot *b, void *soldier, int team)
     switch (f->state) {
     case CS_COVER_RUN:
         b->buttons &= ~BTN_FIRE;
-        if (dist2d(p, f->goal) < 1.3f) { fight_set(i, f, CS_COVER_HOLD); f->peekNext = t + (ULONGLONG)(P->coverHold * 1000); break; }
+        if (dist2d(p, f->goal) < 1.3f && fabsf(p[1]-f->goal[1])<.9f) { fight_set(i, f, CS_COVER_HOLD); f->peekNext = t + (ULONGLONG)(P->coverHold * 1000); break; }
         if (t - f->stateAt > 9000) { fight_set(i, f, CS_IDLE); b->npts = 0; break; }   // could not get there
         if (es && d < 10) { fight_set(i, f, CS_FIGHT); break; }   // cornered: fight it out
         if (es && g_set.aggression > 0) { float ye, pe; aim_at(b, f, soldier, es, d, &ye, &pe); b->buttons &= ~BTN_FIRE; }
@@ -1131,7 +1134,16 @@ static void combat_tick_inner(int i, Bot *b, void *soldier, int team)
             f->peekEnd = t + 1400; f->peekNext = t + 1400 + (ULONGLONG)(P->coverHold * 1000); peeking = 1; g_cStats[3]++;
         }
         if (!peeking && hurt) gadget_consider(i, b, soldier);
-        if (!peeking) { b->buttons |= BTN_CROUCH; return; }
+        if (!peeking) {
+            b->buttons&=~BTN_SPRINT;
+            // Action 4 is prone. Keep it off steps and door thresholds.
+            if(hurt && !b->doorId && !b->openingUntil && t-f->stateAt>450 &&
+               t-f->stateAt<2300 && dist2d(p,f->threat)>20 && !b->action &&
+               fabsf(p[1]-f->goal[1])<.25f && !b->brStage && !(b->buttons&(BTN_INTERACT|BTN_JUMP)))
+                b->action=4;
+            else b->buttons|=BTN_CROUCH;
+            return;
+        }
         if (es) { float ye, pe; aim_at(b, f, soldier, es, d, &ye, &pe); fire_control(b, f, d, ye, pe, 0); b->enemy = enemy; }
         return;
     }
@@ -1337,8 +1349,8 @@ static void aa_tick(int i, Bot *b, void *soldier, int team)
                 if (dr > 1.4f && !g_trunk[i].pressAt) { b->fwd = 1; return; }
                 b->fwd = 0;
                 if (!g_trunk[i].pressAt) g_trunk[i].pressAt = t;
-                if (t - g_trunk[i].pressAt < 300) b->buttons |= BTN_INTERACT;   // (one tap: the launcher equips itself - the tester 2026-11-07)
-                if (t - g_trunk[i].pressAt > 800) { g_trunk[i].car = NULL; g_trunk[i].pressAt = 0; g_trunk[i].haveUntil = t + 45000; g_trunk[i].nextAt = t + 120000; g_trunk[i].lockAt = 0; static unsigned tl; if (tl++ < 60) H->log("trunk: %s pressed E at a car's trunk", (char *)b->player + OFF_PLAYER_NAME); }
+                if (t - g_trunk[i].pressAt < 300) b->buttons |= BTN_RELOAD | BTN_PICKUP;
+                if (t - g_trunk[i].pressAt > 800) { g_trunk[i].car = NULL; g_trunk[i].pressAt = 0; g_trunk[i].haveUntil = t + 45000; g_trunk[i].nextAt = t + 120000; g_trunk[i].lockAt = 0; static unsigned tl; if (tl++ < 60) H->log("trunk: %s sent weapon pickup at a car's trunk", (char *)b->player + OFF_PLAYER_NAME); }
                 return;
             }
         } else if (t >= g_trunk[i].nextAt && t > g_trunk[i].haveUntil && trunk_find(p, rear, &tc)) {

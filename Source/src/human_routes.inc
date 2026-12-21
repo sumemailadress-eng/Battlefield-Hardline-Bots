@@ -170,7 +170,7 @@ static void human_routes_tick(void)
         if (!tr->n) { memcpy(tr->pts[tr->n++], p, 12); tr->movedAt = t; continue; }
         float d = dist2d(p, tr->pts[tr->n - 1]);
         if (d > 25) { trail_finish(tr, "drove / jumped"); memcpy(tr->pts[tr->n++], p, 12); tr->movedAt = t; continue; }
-        if (d >= 3) {
+        if (d >= 3 || (d>.65f && fabsf(p[1]-tr->pts[tr->n-1][1])>=.9f)) {
             memcpy(tr->pts[tr->n++], p, 12); tr->movedAt = t;
             if (tr->n >= BL_ROUTE_PTS) { trail_finish(tr, "long"); memcpy(tr->pts[tr->n++], p, 12); }
         } else if (t - tr->movedAt > 8000 && tr->n > 1) { trail_finish(tr, "stopped"); memcpy(tr->pts[tr->n++], p, 12); tr->movedAt = t; }
@@ -179,10 +179,14 @@ static void human_routes_tick(void)
 
 // A learned human route that passes within 8 m of pos and gets at least 15 m closer to target than we are: the rest of
 // it from its nearest point (towards the end nearer the target) into path. Returns the point count.
+// Reaching the coordinates below a destination leaves the climb outstanding.
+static float foot_gap(const float *p,const float *q){
+    return dist2d(p,q)+4.f*fmaxf(0,fabsf(p[1]-q[1])-.65f);
+}
 static int human_route_pick(const float *pos, const float *target, float *path, int maxPts)
 {
     if (!g_learn) return 0;
-    float myD = dist2d(pos, target), bestScore = 1e9f;
+    float myD = foot_gap(pos, target), bestScore = 1e9f;
     int best = -1, bestK = 0, bestDir = 1;
     for (int r = 0; r < g_learn->nRoutes; r++) {
         BLRoute *rt = &g_learn->routes[r];
@@ -194,7 +198,7 @@ static int human_route_pick(const float *pos, const float *target, float *path, 
             float walked = 0, nearest = 1e9f;
             for (int m = k; m >= 0 && m < rt->n; m += dir) {
                 if (m != k) walked += dist2d(rt->pts[m], rt->pts[m - dir]);
-                float d = dist2d(rt->pts[m], target);
+                float d = foot_gap(rt->pts[m], target);
                 if (d < nearest) nearest = d;
             }
             if (nearest > myD - 15) continue;
@@ -206,7 +210,7 @@ static int human_route_pick(const float *pos, const float *target, float *path, 
     BLRoute *rt = &g_learn->routes[best];
     if (!foot_connector(pos, rt->pts[bestK])) return 0;
     float nearest = 1e9f; int stop = bestK, n = 0;
-    for (int m = bestK; m >= 0 && m < rt->n; m += bestDir) { float d = dist2d(rt->pts[m], target); if (d < nearest) { nearest = d; stop = m; } }
+    for (int m = bestK; m >= 0 && m < rt->n; m += bestDir) { float d = foot_gap(rt->pts[m], target); if (d < nearest) { nearest = d; stop = m; } }
     for (int m = bestK; n < maxPts; m += bestDir) { memcpy(&path[n++ * 3], rt->pts[m], 12); if (m == stop) break; }
     g_humanRoutesUsed++;
     return n;
@@ -224,7 +228,7 @@ static int human_route_to_flag(const float *pos, const float *target, float *pat
         if (rt->kind != BL_FOOT || rt->n < 2 || lr_blocked(r)) continue;
         for (int dir = -1; dir <= 1; dir += 2) {
             int stop = -1; float sd = 15;   // the point nearest the flag
-            for (int m = 0; m < rt->n; m++) { float d = dist2d(rt->pts[m], target); if (d < sd && fabsf(rt->pts[m][1] - target[1]) < 4) { sd = d; stop = m; } }
+            for (int m = 0; m < rt->n; m++) { float d = foot_gap(rt->pts[m], target); if (d < sd && fabsf(rt->pts[m][1] - target[1]) < 1.5f) { sd = d; stop = m; } }
             if (stop < 0) continue;
             for (int k = 0; k < rt->n; k++) {   // a join before the stop in this direction
                 if ((dir > 0 && k >= stop) || (dir < 0 && k <= stop)) continue;
@@ -260,14 +264,14 @@ static int human_route_far(const float *pos, const float *target, float *join, f
     if (!g_learn) return 0;
     static float cum[BL_ROUTE_PTS], dT[BL_ROUTE_PTS];
     static int nearFwd[BL_ROUTE_PTS], nearBack[BL_ROUTE_PTS];
-    float myD = dist2d(pos, target), bestScore = 1e9f; int best = -1, bestK = 0, bestDir = 1, bestStop = 0, bestReach = 0;
+    float myD = foot_gap(pos, target), bestScore = 1e9f; int best = -1, bestK = 0, bestDir = 1, bestStop = 0, bestReach = 0;
     for (int r = 0; r < g_learn->nRoutes; r++) {
         BLRoute *rt = &g_learn->routes[r];
         if (rt->kind != BL_FOOT || rt->n < 2 || lr_blocked(r)) continue;
         int n = rt->n;
         for (int m = 0; m < n; m++) {
             cum[m] = m ? cum[m - 1] + dist2d(rt->pts[m - 1], rt->pts[m]) : 0;
-            dT[m] = dist2d(rt->pts[m], target) + (fabsf(rt->pts[m][1] - target[1]) < 4 ? 0 : 1000);   // (another floor: never "at" it)
+            dT[m] = dist2d(rt->pts[m], target) + (fabsf(rt->pts[m][1] - target[1]) < 1.5f ? 0 : 1000);   // (another floor: never "at" it)
         }
         nearFwd[n - 1] = n - 1; for (int m = n - 2; m >= 0; m--) nearFwd[m] = dT[m] < dT[nearFwd[m + 1]] ? m : nearFwd[m + 1];
         nearBack[0] = 0; for (int m = 1; m < n; m++) nearBack[m] = dT[m] < dT[nearBack[m - 1]] ? m : nearBack[m - 1];
@@ -306,7 +310,7 @@ static unsigned g_legsTaken;   // (g_farLegs: above)
 static int human_route_leg(const float *pos, const float *target, float *path, int maxPts)
 {
     if (!g_learn) return 0;
-    float myD = dist2d(pos, target), bestScore = 1e9f;
+    float myD = foot_gap(pos, target), bestScore = 1e9f;
     int best = -1, bestK = 0, bestDir = 1, bestStop = 0;
     for (int r = 0; r < g_learn->nRoutes; r++) {
         BLRoute *rt = &g_learn->routes[r];
@@ -318,7 +322,7 @@ static int human_route_leg(const float *pos, const float *target, float *path, i
             float walked = 0, nearest = 1e9f; int stop = k;
             for (int m = k + dir; m >= 0 && m < rt->n; m += dir) {
                 walked += dist2d(rt->pts[m], rt->pts[m - dir]);
-                float d = dist2d(rt->pts[m], target);
+                float d = foot_gap(rt->pts[m], target);
                 if (d < nearest) { nearest = d; stop = m; }
             }
             if (stop == k || nearest > myD - 20) continue;
@@ -376,7 +380,7 @@ static void bot_trail_tick(int i, Bot *b, const float *pos, ULONGLONG t)
         if (tr->n && dist2d(pos, tr->pts[tr->n - 1]) > 20) { tr->n = 0; tr->bad = 0; }   // (respawned / teleported)
         if (tr->n < BL_ROUTE_PTS) memcpy(tr->pts[tr->n++], pos, 12); else tr->bad = 1;
     }
-    if (dist2d(pos, b->target) < 12 && tr->n >= 2) {
+    if (dist2d(pos, b->target) < 12 && fabsf(pos[1]-b->target[1])<1.5f && tr->n >= 2) {
         float len = 0;
         for (int k = 1; k < tr->n; k++) len += dist2d(tr->pts[k - 1], tr->pts[k]);
         if (!tr->bad && len >= 40 && tr->n >= 8) {

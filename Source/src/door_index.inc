@@ -1,12 +1,34 @@
 // Positions are from the dedicated level's open prompts and wired button events.
 typedef struct MapDoor {
     float gate[3],control[3],radius,hold,nx,nz;
-    int remote;
-    ULONGLONG busyUntil;
+    int remote,paired;
+    ULONGLONG busyUntil,failedAt;
 } MapDoor;
 static MapDoor mapDoors[1024];
 static int mapDoorCount,doorIndexLoaded;
 static unsigned doorGridSerial;
+// A failed breach beside a doorway cannot invalidate the doorway itself.
+// Preserve only existing edges intersecting its aperture, on this floor.
+static unsigned door_edges(const NavGrid *g,int node){
+    float p[3];nav_node_pos(g,node,p);
+    unsigned keep=0;
+    for(int k=0;k<mapDoorCount;k++){
+        const MapDoor *d=mapDoors+k;
+        float x=p[0]-d->gate[0],z=p[2]-d->gate[2];
+        if(fabsf(x)>g->cell+1.2f || fabsf(z)>g->cell+1.2f || fabsf(p[1]+1-d->gate[1])>.85f)continue;
+        for(int j=0;j<8;j+=2){
+            if(!(g->fences[node]&(1u<<j)))continue;
+            float dx=j==0?g->cell:j==4?-g->cell:0,dz=j==2?g->cell:j==6?-g->cell:0;
+            float dot=dx*d->nx+dz*d->nz;
+            if(fabsf(dot)<.45f*g->cell)continue;
+            float f=-(x*d->nx+z*d->nz)/dot;
+            float end[]={p[0]+dx,p[1],p[2]+dz};
+            if(f>=0 && f<=1 && fabsf((x+f*dx)*d->nz-(z+f*dz)*d->nx)<(d->paired?1.05f:.52f)
+               && !nav_fixed_wall_blocks(p,end))keep|=1u<<j;
+        }
+    }
+    return keep;
+}
 static int indexed_panel(const float *hit)
 {
     for (int k=0;k<mapDoorCount;k++) {
@@ -45,7 +67,7 @@ static void door_index_tick(void)
             MapDoor d={0};char kind[12];
             if (sscanf(record,"%11s %f %f %f %f %f %f %f %f %f %f",kind,
                 d.gate,d.gate+1,d.gate+2,d.control,d.control+1,d.control+2,&d.radius,&d.hold,&d.nx,&d.nz)!=11) continue;
-            d.remote=!strcmp(kind,"button");
+            d.remote=!strcmp(kind,"button");d.paired=!strcmp(kind,"double");
             if ((!d.remote && strcmp(kind,"direct") && strcmp(kind,"double")) || mapDoorCount>=1024 ||
                 !(d.radius>0 && d.radius<=12 && d.hold>=0 && d.hold<=5)) continue;
             // Older indexes used the common pivot of the five stacked
@@ -83,6 +105,13 @@ static int control_stance(const MapDoor *d,const float *p,float *stance)
     float budget=d->radius*d->radius-(eyeY-d->control[1])*(eyeY-d->control[1]);
     if (budget<=0) return 0;
     float stand=fminf(1.15f,sqrtf(budget)*0.78f);
+    if(!d->remote && d->nx*d->nx+d->nz*d->nz>.9f){
+        float side=(p[0]-d->gate[0])*d->nx+(p[2]-d->gate[2])*d->nz;
+        float off=copysignf(fminf(1.48f,sqrtf(budget)*.76f),side);
+        float q[]={d->gate[0]+off*d->nx,p[1],d->gate[2]+off*d->nz};
+        if(door_floor(q,p[1],stance) && dist2d(stance,d->control)<sqrtf(budget)-.08f &&
+           foot_connector(p,stance))return 1;
+    }
     if (distance<=stand) { memcpy(stance,p,12);return 1; }
     float u=(distance-stand)/distance;
     float towards[3]={p[0]+u*(d->control[0]-p[0]),p[1],p[2]+u*(d->control[2]-p[2])};
@@ -189,6 +218,28 @@ static int vault_yield(Bot *b,void *soldier,const float *p,ULONGLONG t){
 }
 static int gate_clear(const MapDoor *d,const float *a,const float *z){
     return (!vault_gate(d) || !vault_blocked(d)) && foot_connector(a,z);
+}
+// A single open leaf can leave the centre seam blocked.
+static int open_leaf(const MapDoor *d,float *a,float *z){
+    if(d->remote)return 0;
+    for(int j=0;j<(d->paired?7:3);j++){
+        static const float offsets[]={0,.18f,-.18f,.48f,-.48f,.7f,-.7f};
+        float off=offsets[j];
+        float dx=off*d->nz,dz=-off*d->nx;
+        // Sample the threshold itself. The pavement can be a step lower
+        // than the lobby and the leaves can swing across the outer approach.
+        float p[]={a[0]+dx,a[1],a[2]+dz},q[]={z[0]+dx,z[1],z[2]+dz},u[3],v[3];
+        if(door_floor(p,a[1],u) && door_floor(q,z[1],v) && door_walk(u,v)){
+            memcpy(a,u,12);memcpy(z,v,12);return 1;
+        }
+        float l[]={p[0]+.15f*(q[0]-p[0]),p[1],p[2]+.15f*(q[2]-p[2])};
+        float r[]={q[0]+.15f*(p[0]-q[0]),q[1],q[2]+.15f*(p[2]-q[2])};
+        if(door_floor(l,p[1],u) && door_floor(r,q[1],v) && door_walk(u,v) &&
+           door_walk(v,q) && door_walk(p,u)){
+            memcpy(a,u,12);memcpy(z,q,12);return 1;
+        }
+    }
+    return 0;
 }
 // Approach from inside the control room, away from the overlapping
 // entrance prompt. Move along the panel if someone occupies the spot.
@@ -413,10 +464,95 @@ static int mapped_door_tick(Bot *b,void *soldier,const float *p,const float *aim
     }
     if(b->doorId<1 || b->doorId>mapDoorCount){b->doorId=0;return 0;}
     MapDoor *d=&mapDoors[b->doorId-1];
+    // Swinging leaves and players can obstruct the full-width clearance
+    // probes even when the centre is open. Confirm actual passage by side.
+    if(!d->remote && !b->doorAccess && b->doorPressed && !vault_gate(d) &&
+       fabsf(p[1]-b->doorFar[1])<.8f && dist2d(p,d->gate)<(b->doorRetry==2?4.f:2.5f)){
+        float dx=b->doorFar[0]-b->doorNear[0],dz=b->doorFar[2]-b->doorNear[2];
+        float along=(p[0]-d->gate[0])*dx+(p[2]-d->gate[2])*dz;
+        if(along>.25f*hypotf(dx,dz) && dist2d(p,b->doorFar)<(b->doorRetry==2?3.f:1.65f)){
+            if(b->doorRetry==2 && dist2d(p,b->doorFar)>1.4f){
+                H->log("door index: %s passed double door at %.1f %.1f",(char*)b->player+OFF_PLAYER_NAME,p[0],p[2]);
+                b->doorId=0;d->busyUntil=t;return 0;
+            }
+            memcpy(b->openingNear,p,12);memcpy(b->openingFar,b->doorFar,12);
+            b->openingIn=1;b->openingUntil=t+2500;b->doorCross=1;b->doorId=0;
+            d->busyUntil=t;
+            H->log("door index: %s crossed threshold at %.1f %.1f",(char*)b->player+OFF_PLAYER_NAME,p[0],p[2]);
+            return 0;
+        }
+    }
+    // A closed double door may accept the normal breach interaction
+    // even when the indexed control is obscured. Release the indexed
+    // steering, keep watching the crossing and keep a real timeout.
+    if(d->paired && !d->remote && !b->doorAccess && b->doorPressed &&
+       b->doorRetry && t<b->doorUntil && t-b->doorPressed>(ULONGLONG)(d->hold*1000)+650 &&
+       (b->doorRetry==2 || dist2d(p,d->gate)<.85f)){
+        if(b->doorRetry!=2){
+            memcpy(b->doorProbe,p,12);b->doorRetry=2;b->doorUntil=t+6000;
+            b->npts=b->wp=0;b->planAt=0;nav_cancel_path((int)(b-g_bot));
+            H->log("door index: %s trying local interaction at %.1f %.1f",(char*)b->player+OFF_PLAYER_NAME,d->gate[0],d->gate[2]);
+        }
+        d->busyUntil=t+500;
+        if(!b->brStage && dist2d(p,d->gate)<1.7f)breach_start(b,p,b->doorFar,t);
+        return 0;
+    }
+    // At the seam a second activation can close the leaf on the bot.
+    // Hold the current side through the frame, with a bounded deadline.
+    if(d->paired && !d->remote && !b->doorAccess && b->doorPressed &&
+       t<b->doorUntil && t-b->doorPressed>(ULONGLONG)(d->hold*1000)+380 &&
+       (b->doorRetry || t-b->doorPressed<(ULONGLONG)(d->hold*1000)+1650) &&
+       dist2d(p,d->gate)<.85f && fabsf(p[1]-b->doorFar[1])<1.1f){
+        float side=(p[0]-d->gate[0])*d->nz-(p[2]-d->gate[2])*d->nx;
+        // Test both leaves for a body-width opening.
+        side=side<0?-.94f:.94f;
+        float exitPoint[]={b->doorFar[0]+side*d->nz,b->doorFar[1],b->doorFar[2]-side*d->nx};
+        float threshold[]={d->gate[0]+side*d->nz,p[1],d->gate[2]-side*d->nx};
+        if(!door_walk(threshold,exitPoint)){
+            side=-side;
+            threshold[0]=d->gate[0]+side*d->nz;threshold[2]=d->gate[2]-side*d->nx;
+            exitPoint[0]=b->doorFar[0]+side*d->nz;exitPoint[2]=b->doorFar[2]-side*d->nx;
+            if(!door_walk(threshold,exitPoint)){
+                // The wings may still be swinging across both probes.
+                // Move along the near face instead of pushing into the seam.
+                float nearSign=(b->doorNear[0]-d->gate[0])*d->nx+(b->doorNear[2]-d->gate[2])*d->nz;
+                float back=nearSign<0?-.44f:.44f;
+                side=-side;
+                float slip[]={d->gate[0]+side*d->nz+back*d->nx,p[1],d->gate[2]-side*d->nx+back*d->nz};
+                if(door_walk(p,slip) && !nav_fixed_wall_blocks(p,slip)){
+                    steer_towards(b,soldier,slip);b->buttons|=BTN_USE_RELEASE;
+                    b->why="stepping clear of door swing";return 1;
+                }
+                memcpy(exitPoint,b->doorFar,12);memcpy(threshold,b->doorFar,12);
+            }
+        }
+        if(dist2d(p,threshold)>.48f && door_walk(p,threshold))memcpy(exitPoint,threshold,12);
+        if(!nav_fixed_wall_blocks(p,exitPoint)){
+            b->buttons|=BTN_USE_RELEASE;b->progressAt=t;
+            steer_towards(b,soldier,exitPoint);b->why="clearing double door";return 1;
+        }
+    }
     if(t>=b->doorUntil) {
         b->doorId=0;b->doorCheck=t+1500;b->npts=b->wp=0;b->planAt=0;
         d->busyUntil=t+3500;
+        if(!d->remote && b->doorPressed){
+            // A teammate can try the other side once. Repeated failures
+            // call for a temporary route around this gate, never a permanent cut.
+            if(d->failedAt && t-d->failedAt<24000){
+                int i=(int)(b-g_bot);
+                d->busyUntil=t+15000;d->failedAt=0;
+                if(g_nav && !g_navBuilding){
+                    nav_avoid_foot_point(g_nav,b->doorNear);
+                    nav_avoid_foot_point(g_nav,b->doorFar);
+                }
+                b->fixedDetourUntil=t+12000;b->trailRetryAt=t+12000;
+                b->route=b->lroute=-1;
+                nav_cancel_path(i);resume_drop(i);
+                H->log("door index: detouring around %.1f %.1f after two failed interactions",d->gate[0],d->gate[2]);
+            }else d->failedAt=t;
+        }
         if(d->remote)b->doorCheck=t+8000;
+        if(!d->remote)H->log("door index: %s timeout %.1f %.1f from %.1f %.1f pressed %d",(char*)b->player+OFF_PLAYER_NAME,d->gate[0],d->gate[2],p[0],p[2],b->doorPressed!=0);
         if(d->remote)H->log("door index: linked gate %.1f %.1f timed out, pressed %d returning %d",d->gate[0],d->gate[2],b->doorPressed!=0,b->doorReturning);
         return 0;
     }
@@ -430,13 +566,21 @@ static int mapped_door_tick(Bot *b,void *soldier,const float *p,const float *aim
     b->buttons|=BTN_USE_RELEASE;b->progressAt=t;memcpy(b->progressPos,p,12);
     if(t>=b->doorCheck) {
         b->doorCheck=t+160;
-        int open=gate_clear(d,b->doorNear,b->doorFar);
+        int open=gate_clear(d,b->doorNear,b->doorFar) || open_leaf(d,b->doorNear,b->doorFar);
+        // The original approach may be behind the moving leaf. Check the
+        // remaining crossing from the actual feet before toggling again.
+        if(!open && !d->remote && b->doorPressed && t-b->doorPressed>300 &&
+           dist2d(p,b->doorNear)<1.6f && fabsf(p[1]-b->doorFar[1])<.65f &&
+           !nav_fixed_wall_blocks(p,b->doorFar) && door_walk(p,b->doorFar)){
+            memcpy(b->doorNear,p,12);open=1;
+        }
         if(!open)b->doorStable=0;
         else if(vault_gate(d) && !b->doorReturning){
             if(!b->doorStable)b->doorStable=t;
             if(t-b->doorStable<550){b->fwd=b->strafe=0;return 1;}
         }
         if(open) {
+            d->failedAt=0;
             b->doorClearAt=t;b->doorWait=0;b->doorStandby=0;
             if(b->doorHelper){b->brNext=t+3500;b->doorId=0;b->doorCheck=t+1500;b->planAt=0;return 0;}
             if(d->remote && !b->doorReturning) {
@@ -456,7 +600,7 @@ static int mapped_door_tick(Bot *b,void *soldier,const float *p,const float *aim
             int through=b->doorReturning && dist2d(p,b->doorNear)<2.2f && foot_connector(p,b->doorFar);
             if (!b->doorReturning || through || dist2d(p,b->doorNear)<0.75f) {
             memcpy(b->openingNear,b->doorNear,12);memcpy(b->openingFar,b->doorFar,12);
-            b->openingIn=through || dist2d(p,b->doorNear)<0.8f;b->openingUntil=t+6500;b->doorCross=1;b->doorId=0;
+            b->openingIn=through || dist2d(p,b->doorNear)<.38f || door_walk(p,b->doorFar);b->openingUntil=t+6500;b->doorCross=1;b->doorId=0;
             H->log("door index: %s passage clear at %.1f %.1f %.1f after %s",(char*)b->player+OFF_PLAYER_NAME,
                    d->gate[0],d->gate[1],d->gate[2],b->doorPressed?(d->remote?"linked button":"open prompt"):"external opening");
             return 0;
@@ -490,6 +634,9 @@ static int mapped_door_tick(Bot *b,void *soldier,const float *p,const float *aim
     b->fwd=b->strafe=b->turn=0;
     if(b->doorReturning)b->why="returning to open door";
     int panel=vault_gate(d) && !b->doorReturning;
+    if(!d->remote && (!b->doorRetry || (d->paired && b->doorRetry==1)) && !b->doorPressed && dist2d(p,b->doorStance)<.6f &&
+       dist2d(p,d->control)<d->radius-.2f && dist2d(p,d->gate)>1.1f && door_visible(d,p))
+        memcpy(b->doorStance,p,12);
     if(panel && !b->doorPressed && dist2d(p,b->doorStance)<.55f && door_visible(d,p) && dist2d(p,d->control)<1.72f)
         memcpy(b->doorStance,p,12);
     if((b->doorReturning || !b->doorPressed) && (dist2d(p,b->doorStance)>0.32f || fabsf(p[1]-b->doorStance[1])>.55f)) {
@@ -532,6 +679,12 @@ static int mapped_door_tick(Bot *b,void *soldier,const float *p,const float *aim
     }
     if(b->doorReturning)return 1;
     float dx=d->control[0]-p[0],dz=d->control[2]-p[2];
+    // Keep the first press centred. A failed seam interaction gets a
+    // second line of sight from one leaf instead of the same position.
+    if(d->paired && !d->remote && b->doorRetry){
+        float side=((p[0]-d->gate[0])*d->nz-(p[2]-d->gate[2])*d->nx)<0?-.42f:.42f;
+        dx+=side*d->nz;dz-=side*d->nx;
+    }
     float dy=d->control[1]-(p[1]+1.15f),want=atan2f(dx,dz);
     if(dx*dx+dz*dz+dy*dy>d->radius*d->radius) {
         if(!control_stance(d,p,b->doorStance))b->doorUntil=t;
@@ -542,9 +695,46 @@ static int mapped_door_tick(Bot *b,void *soldier,const float *p,const float *aim
     float pitch=view_elevation(soldier);
     float targetPitch=atan2f(d->control[1]-p[1]-1.55f,fmaxf(0.4f,hypotf(dx,dz)));
     if(isfinite(pitch))b->pitch=fmaxf(-1,fminf(1,g_pvUp*(targetPitch-pitch)*3));
+    // Step through after the interaction finishes. Do not turn back to
+    // toggle the door while standing in its threshold.
+    if(!d->remote && !panel && !b->doorAccess && b->doorPressed &&
+       t-b->doorPressed>(ULONGLONG)(d->hold*1000)+320 &&
+       t-b->doorPressed<(ULONGLONG)(d->hold*1000)+1700 &&
+       dist2d(p,d->gate)<2.25f && fabsf(p[1]-b->doorFar[1])<(d->paired?1.25f:.85f) &&
+       !nav_fixed_wall_blocks(p,b->doorFar)){
+        const float *through=b->doorFar;
+        float leaf[3];
+        if(d->paired && dist2d(p,d->gate)<1.65f){
+            float lateral=(p[0]-d->gate[0])*d->nz-(p[2]-d->gate[2])*d->nx;
+            float side=lateral<0?-.94f:.94f;
+            leaf[0]=b->doorFar[0]+side*d->nz;leaf[1]=b->doorFar[1];leaf[2]=b->doorFar[2]-side*d->nx;
+            if(door_walk(p,leaf))through=leaf;
+        }
+        steer_towards(b,soldier,through);b->why="stepping through opened door";return 1;
+    }
     // Retry once only while the passage is still physically closed.
     if(b->doorPressed && !b->doorRetry && t-b->doorPressed>(ULONGLONG)(d->hold*1000)+(panel?3400:d->remote?7500:1750)
        && !gate_clear(d,b->doorNear,b->doorFar)){
+        if(!d->remote && !panel && !b->doorAccess){
+            for(int k=0;k<2;k++){
+                float side=((k+b->seed)&1)?.46f:-.46f;
+                float offset[]={p[0]+side*d->nz,p[1],p[2]-side*d->nx},v[3];
+                if(d->paired){
+                    // Clear the swing arc before operating the other leaf.
+                    float dir=(b->doorNear[0]-d->gate[0])*d->nx+(b->doorNear[2]-d->gate[2])*d->nz;
+                    float back=dir<0?-1.16f:1.16f;
+                    float current=(p[0]-d->gate[0])*d->nz-(p[2]-d->gate[2])*d->nx;
+                    side=(current<0?.49f:-.49f)*(k?-1:1);
+                    offset[0]=d->gate[0]+back*d->nx+side*d->nz;
+                    offset[2]=d->gate[2]+back*d->nz-side*d->nx;
+                }
+                if(door_floor(offset,p[1],v) && fabsf(v[1]-p[1])<(d->paired?.65f:.35f) &&
+                   dist2d(v,d->control)<d->radius-.1f && door_walk(p,v) && door_visible(d,v)){
+                    memcpy(b->doorStance,v,12);b->doorRetry=1;b->doorPressed=0;
+                    b->doorUntil=t+(d->paired?4200:2500);return 1;
+                }
+            }
+        }
         if(panel){vault_stance(d,p,b->doorStance,1);b->doorPathN=b->doorRouted=0;}
         b->doorRetry=1;b->doorPressed=0;
     }
@@ -553,7 +743,8 @@ static int mapped_door_tick(Bot *b,void *soldier,const float *p,const float *aim
     if(!b->doorPressed) {
         if(panel && !vault_blocked(d))return 1;
         float eye[3]={p[0],p[1]+1.15f,p[2]}, hit[3];
-        if (ray_cast(eye,d->control,hit,NULL) && dist2d(hit,d->control)>0.30f) {
+        float pressPoint[]={p[0]+dx,d->control[1],p[2]+dz};
+        if (ray_cast(eye,pressPoint,hit,NULL) && dist2d(hit,pressPoint)>0.30f) {
             b->doorUntil=t;return 1;
         }
         H->log("door index: %s operating %s at %.1f %.1f %.1f for passage %.1f %.1f %.1f",

@@ -196,7 +196,7 @@ static int repair_halt(int i,Bot *driver,void *vehicle,ULONGLONG t)
 static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,ULONGLONG t)
 {
     ServiceTrip *s=service+i; GearUse *gear=g_gear+i;
-    if(!g_set.supplies || help_busy(i,t) || b->doorId || b->openingUntil){
+    if(help_busy(i,t) || b->doorId || b->openingUntil){
         if(s->kind==KIT_REVIVE && s->used && gear->kind==GS_GADGET && gear->support==KIT_REVIVE)
             gear->cancelled=1;
         return 0;
@@ -213,13 +213,13 @@ static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,UL
     }
     if(s->until && s->used==2)return 0;
     if(!s->until){
-        if(t<s->check || gear->kind!=GS_NONE || b->enemy)return 0;
+        if(t<s->check || gear->kind!=GS_NONE)return 0;
         s->check=t+550+(i%7)*50;
         if(soldier_health(soldier)<55)radio_line(b,"I'm hurt. Anyone nearby with first aid?");
         else if(g_fight[i].supplyBursts>=6)radio_line(b,"Could use an ammo can on my route.");
         int slot,revive=kit_find_gadget(b->player,KIT_REVIVE,&slot)!=NULL;
         int med=kit_find_gadget(b->player,KIT_MED,&slot)!=NULL,ammo=kit_find_gadget(b->player,KIT_AMMO,&slot)!=NULL;
-        if(t<gear->supplyNext || g_fight[i].state!=CS_IDLE)med=ammo=0;
+        if(!g_set.supplies || t<gear->supplyNext || g_fight[i].state!=CS_IDLE)med=ammo=0;
         if(!revive && !med && !ammo)return 0;
         float best=1000;
         for(int j=0;j<g_playerCount;j++){
@@ -237,9 +237,14 @@ static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,UL
             if(!kind)continue;
             const float *q=fallen?fallen->pos:soldier_pos(body);float d=dist2d(pos,q),cost=d+(kind==KIT_REVIVE?0:32);
             if(d>18 || fabsf(pos[1]-q[1])>1.8f || cost>=best)continue;
+            if(b->enemy && (kind!=KIT_REVIVE || d>.85f || fabsf(pos[1]-q[1])>.65f))continue;
             int claimed=0;
             for(int k=0;k<H->botCount;k++)if(k!=i && service[k].until>t && service[k].patient==pl)claimed=1;
-            if(claimed || !foot_connector(pos,q) || (kind!=KIT_REVIVE && supply_near(team,kind,q,t)))continue;
+            // A casualty can be next to a wall where the grid has no node.
+            // At gadget range the body itself need not be walkable.
+            int inReviveRange=kind==KIT_REVIVE && d<=.85f && fabsf(pos[1]-q[1])<.65f;
+            if(claimed || (!inReviveRange && !foot_connector(pos,q)) ||
+               (kind!=KIT_REVIVE && supply_near(team,kind,q,t)))continue;
             lost=fallen;best=cost;*s=(ServiceTrip){b->player,pl,lost?lost->body:body,NULL,t+9000,t+(kind==KIT_REVIVE?3500:13000),kind,0};
         }
         if(!s->until)return 0;
@@ -249,7 +254,7 @@ static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,UL
         radio_line(b,reply);
     }
     const float *q=s->vehicle?veh_pos(s->vehicle):lost?lost->pos:soldier_pos(s->body);
-    if (!q || dist2d(q,pos)>22 || fabsf(q[1]-pos[1])>2.6f || (b->enemy && !s->used)) {
+    if (!q || dist2d(q,pos)>22 || fabsf(q[1]-pos[1])>2.6f || (b->enemy && !s->used && (s->kind!=KIT_REVIVE || dist2d(q,pos)>.85f))) {
         if (s->used==1 && gear->kind==GS_GADGET && gear->support==s->kind) gear->cancelled=1;
         s->until=0;return 0;
     }

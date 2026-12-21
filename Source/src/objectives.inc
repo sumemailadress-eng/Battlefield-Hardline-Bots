@@ -222,14 +222,8 @@ static void flag_mill(Bot *b, int f, ULONGLONG t, float spread)
             float r = rmax * sqrtf((float)(rnd % 1000) / 1000.0f), a = (float)((rnd >> 10) % 628) / 100.0f;
             float pt[3] = { fi->pos[0] + r * sinf(a), fi->pos[1], fi->pos[2] + r * cosf(a) };
             if (g_nav && !g_navBuilding && !nav_snap(g_nav, pt[0], pt[1], pt[2], pt)) continue;
-            // Close to the flag on another floor (Desert 2026-10-26: a knot of bots on the ground under flag D, its spots
-            // snapped onto a roof 5 m up that the planner could not reach - 120 000-node searches, every bot "waiting for
-            // a route" a few metres from the flag): the same spot on the bot's own floor, while that is still within
-            // reach of the capture area (7 m of height).
-            if (g_nav && !g_navBuilding && dist2d(b->lastPos, fi->pos) < rmax + 15 && fabsf(pt[1] - b->lastPos[1]) > 2.5f) {
-                float alt[3];
-                if (nav_snap(g_nav, pt[0], b->lastPos[1], pt[2], alt) && fabsf(alt[1] - b->lastPos[1]) < 2.5f && fabsf(alt[1] - fi->pos[1]) < 7) memcpy(pt, alt, 12);
-            }
+            // Cover belongs to the flag floor, including multi-storey garages.
+            if(fabsf(pt[1]-fi->pos[1])>1.6f)continue;
             if (soldier_in_pit(pt)) continue;   // (not down in a pit / an empty pool: mp_hills' D flag had 6 bots stuck in one)
             float nearest = 30;
             for (int j = 0; j < g_playerCount; j++) {
@@ -461,14 +455,14 @@ static int objective_hunt(int i, Bot *b, int team, const float *pos)
 
 static int camp_target(int i, Bot *b, int team, const float *pos);   // camp.inc
 static int ctf_target(int i, Bot *b, int team, const float *pos);    // ctf.inc
-static int rescue_target(int i, Bot *b, int team, const float *pos); // rescue.inc
+
 // brain.inc's choose_target asks here first.
 static int objective_target(int i, Bot *b, int team, const float *pos)
 {
     b->objRoute = 0;
     if (combat_target(i, b)) return 1;
     if (ctf_target(i, b, team, pos)) { b->objRoute = 1; return 1; }
-    if (rescue_target(i, b, team, pos)) { b->objRoute = 1; return 1; }
+
     if (conquest_flags()) {
         flags_survey();
         // (earlier development code) standing in the area of a flag that isn't ours: that is the one it attacks, no defend / camp job takes it away

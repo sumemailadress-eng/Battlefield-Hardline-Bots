@@ -378,22 +378,23 @@ static void movement_unstick(int i, Bot *b, ULONGLONG t)
     memcpy(m->vaultFrom, p, 12); m->vaultTop = p[1]; m->blind = 1; m->jumpFrom = t;
 }
 
-// Jump / vault forwards without the height test (a bot stuck twice at the same spot): a fence or gate the rays misjudged.
+// A second attempt still needs a low obstacle and a reachable landing.
 static void movement_force_vault(int i, Bot *b, ULONGLONG t)
 {
-    MoveX *m = &g_mx[i];
-    void *s = bot_soldier(b->player);
-    if (!s) return;
-    const float *p = soldier_pos(s);
-    if (on_stairs(b, p)) return;
-    float yaw = soldier_yaw(s), top = 0, tx = b->target[0] - p[0], tz = b->target[2] - p[2], tl = sqrtf(tx * tx + tz * tz);
+    MoveX *m=&g_mx[i];
+    void *s=bot_soldier(b->player);
+    if(!s || t<m->vaultUntil)return;
+    const float *p=soldier_pos(s);
+    if(on_stairs(b,p))return;
+    float yaw=soldier_yaw(s),top=0,prior=g_vaultMaxH;
+    g_vaultMaxH=1.6f;
+    int low=low_obstacle(p,sinf(yaw),cosf(yaw),1.6f,&top);
+    g_vaultMaxH=prior;
+    if(!low || (!g_lastLand[0] && !g_lastLand[2]))return;
     b->buttons |= BTN_JUMP | BTN_SPRINT; b->action = PP_ACT_JUMP;
-    m->vaultLand[0] = m->vaultLand[2] = 0; m->jumpTop = 0; extern_vault_window(t + 1300);
-    g_vaultMaxH = 1.6f;   // (stuck twice: a little more than a walking vault, whatever the rays made of it before)
-    if (low_obstacle(p, sinf(yaw), cosf(yaw), 1.6f, &top) || (tl > 0.5f && low_obstacle(p, tx / tl, tz / tl, 1.6f, &top))) { memcpy(m->vaultLand, g_lastLand, 12); m->jumpTop = top; }
-    g_vaultMaxH = 1.52f;
-    m->vaultUntil = t + (m->vaultLand[0] || m->vaultLand[2] ? 1300 : 700); m->jumpUntil = t + 300; m->vaultDir[0] = sinf(yaw); m->vaultDir[1] = cosf(yaw);
-    memcpy(m->vaultFrom, p, 12); m->vaultTop = p[1]; m->blind = 1; m->jumpFrom = t;
+    memcpy(m->vaultLand,g_lastLand,12);m->jumpTop=top;extern_vault_window(t+1300);
+    m->vaultUntil=t+1300;m->jumpUntil=t+300;m->vaultDir[0]=sinf(yaw);m->vaultDir[1]=cosf(yaw);
+    memcpy(m->vaultFrom,p,12);m->vaultTop=p[1];m->blind=0;m->jumpFrom=t;
 }
 
 static void movement_dump(void)

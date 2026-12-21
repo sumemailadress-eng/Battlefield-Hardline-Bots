@@ -46,6 +46,14 @@ static char h_spawnGo(void *extent)
         void *me = (char *)extent - off;
         ULONGLONG t = now_ms();
         int i = -1; for (int k = 0; k < H->botCount; k++) if (H->bots[k] == me) i = k;
+        if(i>=0 && rescue_mode() && deployed[i]==me && t<roundFresh){
+            static void *last[MAX_BOTS];static ULONGLONG report[MAX_BOTS];
+            if(last[i]!=me || t>=report[i]){
+                H->log("rescue lives: holding %s until next round",(char*)me+OFF_PLAYER_NAME);
+                last[i]=me;report[i]=t+60000;
+            }
+            return 0;
+        }
         if (i >= 0 && g_spawnSeatPct > 0 && g_set.vehicles && t >= g_spawnBot[i].noneUntil && (rand() % 100) < g_spawnSeatPct) {
             players_refresh();
             void *v = spawn_pick(me, FIELD(me, OFF_PLAYER_TEAM, int), t);

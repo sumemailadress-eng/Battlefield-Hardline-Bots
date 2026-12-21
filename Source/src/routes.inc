@@ -326,7 +326,7 @@ static int routes_pick_approach(const float *pos, const float *target, float *pa
         if (i == exclude || r->n < 2 || r->fails >= 3) continue;
         for (int rev = 0; rev < 2; rev++) {
             const float *end = rev ? r->pts[0] : r->pts[r->n - 1];
-            if (dist2d(end, target) > 10 || fabsf(end[1] - target[1]) > 3) continue;
+            if (dist2d(end, target) > 10 || fabsf(end[1] - target[1]) > 1.5f) continue;
             best = -1; bestCost = 1e9f;
             for (int k = 0; k < r->n; k++) {
                 const float *q = r->pts[rev ? r->n - 1 - k : k];
@@ -393,7 +393,7 @@ static int routes_far_join(const float *pos, const float *target, int *kOut, int
         if (r->n < 2 || r->fails >= 3) continue;
         for (int rev = 0; rev < 2; rev++) {
             const float *end = rev ? r->pts[0] : r->pts[r->n - 1];
-            if (dist2d(end, target) > 10 || fabsf(end[1] - target[1]) > 3) continue;
+            if (dist2d(end, target) > 10 || fabsf(end[1] - target[1]) > 1.5f) continue;
             float rest = 0;
             for (int k = r->n - 1; k >= 0; k--) {   // from the end backwards, so `rest` is the length still to walk
                 int kk = rev ? r->n - 1 - k : k;

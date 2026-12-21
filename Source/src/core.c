@@ -1042,6 +1042,10 @@ __declspec(dllexport) void thugbot_command(char *line)
     else if (!strncmp(line, "cell ", 5)) { if (sscanf(line + 5, "%f %f", &g_cdAt[0], &g_cdAt[1]) == 2) InterlockedExchange(&g_cdDo, 1); }
     else if (!strncmp(line, "bridge ", 7)) { int k = sscanf(line + 7, "%f %f %f %f %f %f", &g_brAt[0], &g_brAt[1], &g_brAt[2], &g_brAt[3], &g_brAt[4], &g_brAt[5]); g_brRef = k == 6; if (k >= 3) InterlockedExchange(&g_brDo, 1); }
     else if (!strncmp(line, "reprobe ", 8)) { if (sscanf(line + 8, "%f %f %f %f %f", &g_rpArea[0], &g_rpArea[1], &g_rpArea[2], &g_rpArea[3], &g_rpArea[4]) == 5) InterlockedExchange(&g_rpDo, 1); }
+    else if (!strncmp(line,"passagecheck ",13)) {
+        if(sscanf(line+13,"%f %f %f %f %f %f",g_rtFrom,g_rtFrom+1,g_rtFrom+2,g_rtTo,g_rtTo+1,g_rtTo+2)==6)
+            InterlockedExchange(&g_rtPoints,2);
+    }
     else if (!strncmp(line, "routepoints ", 12)) { if (sscanf(line + 12, "%f %f %f %f %f %f", &g_rtFrom[0], &g_rtFrom[1], &g_rtFrom[2], &g_rtTo[0], &g_rtTo[1], &g_rtTo[2]) == 6) InterlockedExchange(&g_rtPoints, 1); }
     else if (!strncmp(line, "routetest ", 10)) InterlockedExchange(&g_routeTestBot, atoi(line + 10));
     else if (!strncmp(line, "shed ", 5)) { g_shedOn = atoi(line + 5) != 0; H->log("perfmin: shedding %s", g_shedOn ? "allowed" : "off"); }
@@ -1062,6 +1066,7 @@ __declspec(dllexport) void thugbot_command(char *line)
     else if (!strcmp(line, "camp")) camp_dump();
     else if (!strcmp(line, "ctf")) ctf_dump();
     else if (!strcmp(line, "plantrace")) g_planTrace = 40;
+    else if (!strcmp(line, "rescueaudit")) InterlockedExchange(&rescueAudit,1);
     else if (!strcmp(line, "rescue")) rescue_dump();
     else if (!strcmp(line, "ctfscan")) InterlockedExchange(&g_ctfScanDo, 1);
     else if (!strcmp(line, "camp rescan")) { camp_rescan(); H->log("camp: finding spots again"); }
@@ -1107,6 +1112,7 @@ __declspec(dllexport) void thugbot_shutdown(void)
     Sleep(100);
     learn_save();
     routes_save();
+    rescue_save_lives();
     strcpy(H->levelKey, g_levelKey);   // the next core keeps the level name until the next level loads
     if (g_nav) { nav_cancel_paths(); nav_free(g_nav); g_nav = NULL; }   // let a frame that is inside our hooks finish before the DLL goes away
     free(g_roadComponent); g_roadComponent = NULL;

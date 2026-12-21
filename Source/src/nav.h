@@ -68,6 +68,8 @@ int nav_find_path(const NavGrid *g, NavRayFn ray, float sx, float sy, float sz, 
 // Bot routes are queued by owner and resume within a shared allowance each tick.
 // Owner -1 selects synchronous console diagnostics.
 void nav_set_path_owner(int owner);
+void nav_walk_loop(int owner,const NavGrid *g,const float *point);
+void nav_rescue_role(int owner,int team);
 void nav_process_paths(double maxMs);
 void nav_cancel_paths(void);
 void nav_cancel_path(int owner);
@@ -76,6 +78,7 @@ int nav_path_state(int owner, double *ageMs);   // 0 none, 1 queued, 2 searching
 int nav_last_partial(void);
 int nav_last_deferred(void);   // queued / unfinished: poll the same destination without marking it unreachable
 // Removes the links out of the node at (x, y, z) that head towards (tx, tz) (+-60 deg); used when a bot gets stuck.
+void nav_avoid_foot_point(const NavGrid *g, const float *point);
 int nav_block_towards(NavGrid *g, float x, float y, float z, float tx, float tz);
 // Puts back links blocked by nav_block_towards once their 3 minutes are up (all = every one). Returns how many.
 int nav_unblock_expired(NavGrid *g, int all);
@@ -162,6 +165,7 @@ int nav_path_link(int k);
 // Walkable ground point near (x, y, z) within the planner's vertical tolerance; 0 if none.
 int nav_snap(const NavGrid *g, float x, float y, float z, float *out);
 // Body-width clearance test (3 parallel rays at knee and chest height) between two ground points.
+int nav_stair_clear(NavRayFn ray,const float *a,const float *b);
 int nav_segment_clear(NavRayFn ray, const float *a, const float *b);
 
 // Grid connectivity and full collision envelope must both approve direct travel.

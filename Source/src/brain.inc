@@ -28,6 +28,7 @@ typedef struct Bot {
     float pitch;
     float doorBack[20*3];int doorBackN;ULONGLONG doorClearAt,doorLookAt,doorStable;
     int doorId,doorAccess,doorHelper,doorStandby;ULONGLONG doorWait;float accessIn[3],accessOut[3]; ULONGLONG fixedDetourUntil, doorCheck,doorUntil,doorPressed;
+    float doorProbe[3];
     float doorNear[3],doorFar[3],doorStance[3],doorPath[20*3]; int doorPathN,doorWp,doorRouted,doorReturning,doorRetry;
     ULONGLONG openingCheck, openingUntil, crossedUntil, brFacingAt;
     float openingNear[3], openingFar[3], crossedAt[3]; int openingIn,doorCross;
@@ -35,10 +36,10 @@ typedef struct Bot {
     int brShut;                     // stage 1: still shut after the first E
     ULONGLONG brAt, brNext;         // stage start; no new breach before brNext
     float brHit[3], brFrom[3], brDir[2];
-    ULONGLONG directAt, noRouteSince; // no route yet: when the straight line was last checked / since when
+    float directFrom[3],directTo[3]; ULONGLONG directAt, noRouteSince; // no route yet: when the straight line was last checked / since when
     int directOk;
     float planTo[3];                // the target the last plan was for
-    ULONGLONG sideAt, sideFloorAt; float sideNudge; int sideFloorOk;   // wall at the side: which way to step, floor there
+    ULONGLONG sideAt; float sideNudge; int sideFloorOk;   // wall at the side: which way to step, floor there
     ULONGLONG lookAheadAt;
     const char *why;                // what it is doing this frame ("bots" dump)
     ULONGLONG approachAfter,crowdSample,skySince;float crowdAnchor[3];int crowdFlag;
@@ -51,10 +52,17 @@ typedef struct Bot {
     void *crewVeh; int crewFlag, crewGo; ULONGLONG crewAt; float crewPos[3];   // the vehicle it left to walk to a flag: only ever compared, never read
     void *noVeh; ULONGLONG noVehUntil;   // a car it couldn't get into (4 s of E): left alone for a minute
     void *roofVeh; ULONGLONG roofAt, roofSince; float roofPos[3];
+    void *pursuitTarget;
+    ULONGLONG pursuitUntil;
+    void *jobCar;
+    float jobDest[3];
+    ULONGLONG jobRideUntil, jobWalkUntil;
     void *takeVeh;   // the vehicle takingAt belongs to (0.4.3: the 12 s ran on across vehicles)   // a helicopter above it (on a roof) it is walking to
     ULONGLONG seatedSince, seatedStillSince;   // standing still inside a known car (a passenger seat); the car stopped too
     ULONGLONG scrapeAt, trailRetryAt; float scrapePos[3];
-    ULONGLONG slowSince, slideUntil; float slideStrafe; int slides;   // scraping along a wall
+    float wallContact[3],retreat[3];
+    ULONGLONG contactAt,retreatUntil,queueSince;
+    ULONGLONG slowSince, slideUntil; float bypass[3], bypassGoal[3]; int slides;   // scraping along a wall
     float flank[3]; int flankFlag; ULONGLONG flankUntil;   // flanking point on the way to flankFlag
     ULONGLONG spawnAt; float spawnPos[3];   // when / where it last spawned (spawn vehicles)
     int route;                      // the saved route it is on (routes.inc), -1 none
@@ -79,7 +87,8 @@ typedef struct Bot {
     int lroute;                     // the learned route it took for its target (human_routes.inc), -1 none
     ULONGLONG spaceAt, spaceFloorAt; float spacePush; int spaceAhead, spaceHeld, spaceFloorOk;   // (unused since the spacing steer came out)
     ULONGLONG waitDirAt; float waitDir; int waitDirOk;
-    ULONGLONG crowdSince, pushUntil; float crowdPos[3];
+    ULONGLONG crowdSince, pushUntil, pushAt, passCheck;
+    float crowdPos[3],pushPos[3],passYaw,passSign;
     ULONGLONG poolTry, poolJumpAt, pitLookAt; float poolWall; int poolJumped;   // getting out of a pool / pit (pool.inc)   // stepping round people: since when, and a push-through spell   // no route yet: the open way towards the target it walks meanwhile
 } Bot;
 static Bot g_bot[MAX_BOTS];
@@ -129,6 +138,7 @@ static int repair_halt(int i,Bot *b,void *v,ULONGLONG t);
 static int repair_exit(int i,void *v,ULONGLONG t);
 static int field_service(int i,Bot *b,void *soldier,const float *pos,int team,ULONGLONG t);
 static void lifts_level_reset(void);   // lifts.inc
+static int tower_lobby(int i,Bot *b,void *life,const float *p,const float *goal,ULONGLONG t);
 static int lift_ride(Bot *b, void *soldier, const float *pos, ULONGLONG t, int activeOnly);
 static int parachute_fall(int i, Bot *b, void *soldier, const float *pos, ULONGLONG t, const float *aim);
 static int parachute_tick(int i, Bot *b, void *soldier, const float *pos, ULONGLONG t);   // parachute.inc
@@ -377,7 +387,16 @@ static void nav_start(void)
     if (!ray_cast(probe, probe, NULL, NULL) && !g_rayCaster) return;   // no physics world yet: a grid now would be empty
     char path[160], learn[160];
     brain_paths(path, sizeof path, learn, sizeof learn);
+    // The Block's narrow landings disappear between two-metre samples.
+    const float spacing = (!strncmp(g_levelKey,"mp_bloodout_",12) ||
+        !strcmp(g_levelKey,"mp_eastside_Hostage0") || !strcmp(g_levelKey,"mp_bank_Hostage0") ||
+        !strcmp(g_levelKey,"mp_hills_Hostage0") || !strcmp(g_levelKey,"xp3_traindodge_Hostage0") ||
+        !strcmp(g_levelKey,"mp_desert05_Hostage0")) ? 1.0f : 2.0f;
     g_nav = nav_load(path);
+    if(g_nav && g_nav->cell>spacing+.01f){
+        H->log("nav: rebuilding %s at %.1fm for narrow stairs",path,spacing);
+        nav_free(g_nav);g_nav=NULL;
+    }
     // A copied or renamed grid may describe an entirely different mode.
     if(g_nav && strncmp(g_nav->level,g_levelKey,sizeof g_nav->level-1)){
         H->log("nav: rebuilding %s, header belongs to %.31s",path,g_nav->level);
@@ -425,9 +444,9 @@ static void nav_start(void)
     }
     if (!n) return;
     const float margin = g_paN ? 48.0f : 150.0f;
-    g_nav = nav_create(g_levelKey, lo[0] - margin, lo[1] - margin, hi[0] + margin, hi[1] + margin, 2.0f);
+    g_nav = nav_create(g_levelKey, lo[0] - margin, lo[1] - margin, hi[0] + margin, hi[1] + margin, spacing);
     g_navBuilding = g_nav != NULL;
-    if (g_nav) H->log("nav: building %s, %dx%d cells (%.0f x %.0f m)", g_levelKey, g_nav->w, g_nav->h, g_nav->w * 2.0f, g_nav->h * 2.0f);
+    if (g_nav) H->log("nav: building %s, %dx%d cells (%.0f x %.0f m)", g_levelKey, g_nav->w, g_nav->h, g_nav->w * g_nav->cell, g_nav->h * g_nav->cell);
 }
 
 static int save_mode_grid(const NavGrid *grid, const char *path)
@@ -660,6 +679,7 @@ static int low_wall_at(const float *p)
     return 0;
 }
 
+static unsigned door_edges(const NavGrid *g,int node);
 static int fence_cut_at(const float *p, const char *why)
 {
     NavGrid *g = g_nav;
@@ -672,7 +692,10 @@ static int fence_cut_at(const float *p, const char *why)
             for (int l = 0; l < NAV_LAYERS; l++) {
                 int node = cell * NAV_LAYERS + l;
                 if (!(g->flags[node] & NAV_WALKABLE) || fabsf(g->height[node] - p[1]) > 2.0f) continue;
-                if (g->fences[node] & 0x55) { g->fences[node] &= (unsigned char)~0x55; n++; }
+                if (g->fences[node] & 0x55) {
+                    unsigned cut=g->fences[node] & 0x55 & ~door_edges(g,node);
+                    if(cut){g->fences[node]&=(unsigned char)~cut;n++;}
+                }
             }
         }
     if (n) routes_cut_near(p);
@@ -893,7 +916,7 @@ static void breach_tick(Bot *b, void *soldier, ULONGLONG t)
     float want = atan2f(b->brDir[0], b->brDir[1]);
     // Still shut after two presses: some doors open from a keypad on the wall beside them - face 35 degrees to one
     // side, press E, then the other side (1.1 - 2.5 s into the E stage).
-    if (b->brStage == 1 && b->brFacingAt) {
+    if (b->brFacingAt) {
         if (fabsf(wrap_pi(want-soldier_yaw(soldier))) > 0.42f && t-b->brFacingAt < 1400) {
             b->fwd = b->strafe = 0; b->turn = turn_input(soldier_yaw(soldier),want,3);
             b->buttons |= BTN_USE_RELEASE; b->brAt = t; return;
@@ -930,7 +953,7 @@ static void breach_tick(Bot *b, void *soldier, ULONGLONG t)
         b->brStage = 0; b->brNext = t + 2000;
         return;
     }
-    if (b->brStage < 3) { b->brStage++; b->brAt = t; return; }
+    if (b->brStage < 3) { b->brStage++; b->brAt = b->brFacingAt = t; return; }
     if (b->brClass >= 0) g_panelClass[b->brClass].failed++;
     breach_learn(b->brHit, 'n');
     if (g_nav && !g_navBuilding) nav_block_towards(g_nav, b->brFrom[0], b->brFrom[1] - 1.2f, b->brFrom[2], b->brHit[0], b->brHit[2]);
@@ -954,8 +977,9 @@ static int foot_connector(const float *a, const float *b)
     float distance = dist2d(a, b);
     if (distance < 0.15f) return fabsf(a[1] - b[1]) < 0.45f;
     if (distance > 40 || fabsf(a[1] - b[1]) > 1.0f + distance * 0.85f) return 0;
-    return nav_segment_clear(ray_cast, a, b) && floor_continuous(a, b);
+    return (nav_segment_clear(ray_cast, a, b) && floor_continuous(a, b)) || nav_stair_clear(ray_cast,a,b);
 }
+static void resume_drop(int i);
 #include "door_index.inc"
 
 // A slow uphill stride alone is insufficient evidence of a wall.
@@ -975,6 +999,20 @@ static int walk_side(const float *p,float angle,float distance,float *q)
     float top[3]={p[0]+sinf(angle)*distance,p[1]+0.8f,p[2]+cosf(angle)*distance};
     float bottom[3]={top[0],p[1]-1,top[2]},normal[3];
     return ray_cast(top,bottom,q,normal) && normal[1]>0.65f && foot_connector(p,q);
+}
+// A nearby player can be backed against a solid corner. Probe the
+// diagonal actually used by the strafe and reject occupied landings.
+static int crowd_landing(void *self,const float *pos,float angle,float length,float *out)
+{
+    if(!walk_side(pos,angle,length,out) || fabsf(out[1]-pos[1])>.48f ||
+       !playarea_inside(out[0],out[2],1))return 0;
+    for(int j=0;j<g_playerCount;j++){
+        void *s=bot_soldier(g_players[j]);
+        if(!s || s==self)continue;
+        const float *p=soldier_pos(s);
+        if(p && fabsf(out[1]-p[1])<1.25f && dist2d(out,p)<.8f)return 0;
+    }
+    return 1;
 }
 static const float *foot_passing_room(int i,Bot *b,int team,const float *pos,const float *aim,ULONGLONG t)
 {
@@ -1011,12 +1049,22 @@ static const float *foot_passing_room(int i,Bot *b,int team,const float *pos,con
     return aim;
 }
 
-static int scrape_side_clear(const float *pos, float yaw, int side)
+// Only commit to a sidestep if it connects back to the route. Sample
+// ground and full body clearance on both legs, including the inside corner.
+static int walk_bypass(const float *pos,const float *goal,float *via)
 {
-    float dx = cosf(yaw) * side, dz = -sinf(yaw) * side;
-    float top[3] = {pos[0] + dx, pos[1] + 0.75f, pos[2] + dz};
-    float bottom[3] = {top[0], pos[1] - 0.75f, top[2]}, ground[3], normal[3];
-    return ray_cast(top, bottom, ground, normal) && normal[1] > 0.65f && foot_connector(pos, ground);
+    float d=dist2d(pos,goal);
+    if(d<.6f || d>10 || fabsf(pos[1]-goal[1])>1.1f)return 0;
+    float yaw=atan2f(goal[0]-pos[0],goal[2]-pos[2]);
+    float best=1e6f;
+    for(int k=0;k<3;k++)for(int side=-1;side<=1;side+=2){
+        float q[3],r=1.1f+.65f*k;
+        if(!walk_side(pos,yaw+side*(k==1?1.48f:1.02f),r,q) ||
+           fabsf(q[1]-pos[1])>.48f || !door_walk(q,goal))continue;
+        float cost=r+dist2d(q,goal);
+        if(cost<best){best=cost;memcpy(via,q,12);}
+    }
+    return best<1e6f;
 }
 
 // Project onto the outgoing segment in XZ and compare height at that position, not at the
@@ -1040,13 +1088,35 @@ static const float *wall_opening(Bot *b, const float *p, const float *goal, ULON
 {
     if (t>=b->openingUntil) b->openingUntil=0;
     if (t < b->openingUntil) {
-        if (dist2d(p,b->openingFar) < (b->doorCross?0.55f:0.95f) && fabsf(p[1]-b->openingFar[1]) < 1.1f) {
-            H->log("opening: %s crossed the passage at %.1f %.1f %.1f", (char *)b->player+OFF_PLAYER_NAME,
+        float remaining=dist2d(p,b->openingFar);
+        int passed=0;
+        // A sprint or teammate push can carry us past the far marker
+        // between ticks. Do not turn back through an already cleared door.
+        if(b->doorCross && b->openingIn && remaining<2.5f && remaining>=.55f &&
+           fabsf(p[1]-b->openingFar[1])<.8f){
+            float dx=b->openingFar[0]-b->openingNear[0],dz=b->openingFar[2]-b->openingNear[2];
+            float x=p[0]-b->openingFar[0],z=p[2]-b->openingFar[2];
+            float cross=x*dz-z*dx;
+            passed=x*dx+z*dz>0 && cross*cross<.81f*(dx*dx+dz*dz) && door_walk(p,b->openingFar);
+        }
+        if ((passed || remaining < (b->doorCross?0.55f:0.95f)) && fabsf(p[1]-b->openingFar[1]) < 1.1f) {
+            H->log(b->doorCross?"door index: %s crossed at %.1f %.1f %.1f":"opening: %s crossed the passage at %.1f %.1f %.1f", (char *)b->player+OFF_PLAYER_NAME,
                    b->openingFar[0],b->openingFar[1],b->openingFar[2]);
+            if(b->doorCross){
+                int i=(int)(b-g_bot);
+                b->npts=b->wp=0;b->planAt=0;nav_cancel_path(i);resume_drop(i);
+            }
             b->openingUntil=0;b->doorCross=0; b->openingCheck=t+850; b->crossedUntil=t+8000;
             memcpy(b->crossedAt,p,12); return NULL;
         }
-        if (dist2d(p,b->openingNear)<0.8f) b->openingIn=1;
+        if (dist2d(p,b->openingNear)<(b->doorCross?.38f:.8f) ||
+            (b->doorCross && dist2d(p,b->openingFar)<1.55f && door_walk(p,b->openingFar))) b->openingIn=1;
+        // A side opening may be a closed panel. Once aligned, release
+        // the walking override so Use / breach can actually run.
+        if(b->openingIn && !b->doorCross && !foot_connector(p,b->openingFar)){
+            b->openingUntil=0;b->openingCheck=t+1200;b->doorCheck=0;
+            return b->openingFar;
+        }
         return b->openingIn ? b->openingFar : b->openingNear;
     }
     if (t<b->openingCheck || b->brStage || dist2d(p,goal)<1.1f || fabsf(goal[1]-p[1])>12) return NULL;
@@ -1088,7 +1158,50 @@ static void bank_marker(int,int,int,const float*);
 #include "support_slots.inc"
 #include "ctf.inc"
 static int ladder_supported(const float *p); // defined with the lift and ladder helpers below
+// A rooftop runner can shoot a visible blocker straight ahead without
+// acquiring a new movement objective, taking cover or turning around.
+static void runner_fire(int i,Bot *b,void *life,int team)
+{
+    if(!g_set.combat || b->fwd<.45f || fabsf(b->turn)>.35f ||
+       (b->buttons&(BTN_JUMP|BTN_INTERACT|BTN_MELEE|BTN_BAG_USE)) ||
+       g_gear[i].kind!=GS_NONE)return;
+    Fight *f=g_fight+i;
+    float d=0;
+    void *target=pick_enemy(i,f,life,team,&d);
+    if(!target || d>24 || d<.4f)return;
+    void *enemy=bot_soldier(target);
+    if(!enemy)return;
+    const float *p=soldier_pos(life),*q=soldier_pos(enemy);
+    if(fabsf(wrap_pi(atan2f(q[0]-p[0],q[2]-p[2])-soldier_yaw(life)))>.30f)return;
+    float ye,pe;
+    aim_at(b,f,life,enemy,d,&ye,&pe);
+    fire_control(b,f,d,ye,pe,0);
+    if(b->buttons&BTN_FIRE)b->buttons&=~BTN_SPRINT;
+}
 #include "bank.inc"
+// Single-file stair traffic. Keep the follower on the same line, and
+// release a stalled queue after a short grace period. Never delay combat.
+static int stair_queue(int i,Bot *b,int team,const float *p,const float *q,ULONGLONG t)
+{
+    float d=dist2d(p,q);
+    if(d<.25f || d>5 || b->enemy || b->doorId || b->openingUntil ||
+       b->brStage || t<g_mx[i].vaultUntil || g_fight[i].state!=CS_IDLE)return 0;
+    float dx=(q[0]-p[0])/d,dz=(q[2]-p[2])/d;
+    for(int j=0;j<H->botCount;j++){
+        Bot *mate=g_bot+j;
+        if(j==i || !mate->alive || !mate->player || mate->inVehicle ||
+           FIELD(mate->player,OFF_PLAYER_TEAM,int)!=team)continue;
+        float x=mate->lastPos[0]-p[0],z=mate->lastPos[2]-p[2];
+        float along=x*dx+z*dz;
+        if(along<.15f || along>1.8f || fabsf(x*dz-z*dx)>.78f ||
+           fabsf(mate->lastPos[1]-p[1])>1.6f)continue;
+        if(!b->queueSince || b->queueSince<=b->spawnAt)b->queueSince=t;
+        if(t-b->queueSince>1050)return 0;
+        b->fwd=b->strafe=0;b->buttons&=~BTN_SPRINT;
+        b->why="spacing on stairs";return 1;
+    }
+    b->queueSince=0;return 0;
+}
 #include "rescue.inc"
 #include "mode_jobs.inc"
 
@@ -1131,6 +1244,9 @@ static unsigned g_centered, g_centerRays;
 static void center_path(float *pts, int n, int from)
 {
     for (int k = from > 1 ? from : 1; k < n - 1; k++) {
+        // Keep stair steps and landings on their original surfaces.
+        if(fabsf(pts[3*k+1]-pts[3*k-2])>.45f ||
+           fabsf(pts[3*k+1]-pts[3*k+4])>.45f)continue;
         float *p = &pts[k * 3], c[3] = { p[0], p[1] + 1.2f, p[2] }, push[2] = { 0, 0 };
         for (int d = 0; d < 8; d++) {
             float a = d * 0.785398f, dx = sinf(a), dz = cosf(a), e[3] = { c[0] + dx * 3, c[1], c[2] + dz * 3 }, h[3];
@@ -1149,7 +1265,8 @@ static void center_path(float *pts, int n, int from)
         float a1[3] = { prev[0], prev[1] + 1.2f, prev[2] }, b1[3] = { q[0], q[1] + 1.2f, q[2] }, a2[3] = { next[0], next[1] + 1.2f, next[2] };
         float k1[3] = { prev[0], prev[1] + 0.6f, prev[2] }, k2[3] = { q[0], q[1] + 0.6f, q[2] }, k3[3] = { next[0], next[1] + 0.6f, next[2] };
         if (ray_cast(a1, b1, NULL, NULL) || ray_cast(b1, a2, NULL, NULL) || ray_cast(k1, k2, NULL, NULL) || ray_cast(k2, k3, NULL, NULL)) continue;
-        if (!floor_continuous(prev, q) || !floor_continuous(q, next)) continue;   // (not off the side of a stair or a ledge)
+        if (!nav_segment_clear(ray_cast,prev,q) || !nav_segment_clear(ray_cast,q,next) ||
+            !floor_continuous(prev,q) || !floor_continuous(q,next))continue;   // (not off the side of a stair or a ledge)
         memcpy(p, q, 12);
         g_centered++;
     }
@@ -1212,6 +1329,13 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
 static unsigned g_stopgaps;
 static ULONGLONG g_planDeferAt[MAX_BOTS];   // last time this bot's plan was left waiting in the planner queue
 static char g_stopgapRoute[MAX_BOTS];   // walking a stand-in route: the planner's answer may still replace it
+static int share_foot_route(const Bot *b,const Bot *other,int slot)
+{
+    return other!=b && other->alive && !other->inVehicle && other->wp<other->npts &&
+        other->player && other->player==H->bots[slot] && b->player &&
+        FIELD(other->player,OFF_PLAYER_TEAM,int)==FIELD(b->player,OFF_PLAYER_TEAM,int) &&
+        fabsf(other->target[1]-b->target[1])<=1.5f;
+}
 static int plan_stopgap(int i, Bot *b, const float *pos, ULONGLONG t)
 {
     g_planDeferAt[i] = t;
@@ -1226,7 +1350,7 @@ static int plan_stopgap(int i, Bot *b, const float *pos, ULONGLONG t)
         int best = -1, bestK = 0; float bd = 25;
         for (int o = 0; o < H->botCount; o++) {
             Bot *ob = &g_bot[o];
-            if (ob == b || !ob->alive || ob->npts < 2 || dist2d(ob->target, b->target) > 8) continue;
+            if (!share_foot_route(b,ob,o) || ob->npts < 2 || dist2d(ob->target, b->target) > 8) continue;
             if (ob->route < 0 && ob->lroute < 0) continue;   // (only a teammate on a real route, 2026-11-15)
             for (int q = ob->wp > 0 ? ob->wp - 1 : 0; q < ob->npts; q++) {
                 float d = dist2d(pos, &ob->path[q * 3]);
@@ -1313,6 +1437,139 @@ static int resume_route(int i, Bot *b, const float *pos, ULONGLONG t)
     return 1;
 }
 
+// Test a stalled segment at two heights. A short detour penalty can expire
+// if a destructible wall opens. Do not delete recorded routes or alter vehicle paths.
+static int stalled_wall(int i, Bot *b, const float *p, const float *q, ULONGLONG t)
+{
+    if (!g_nav || g_navBuilding || b->doorId || b->openingUntil || b->brStage ||
+        b->takingAt || b->doorCross || t < g_mx[i].vaultUntil || b->enemy ||
+        (b->buttons & BTN_INTERACT)) return 0;
+    float gap=dist2d(p,q);
+    if(gap<.4f || gap>9 || fabsf(p[1]-q[1])>4.1f) return 0;
+    float scale=fminf(1,3.6f/gap);
+    float from[]={p[0],p[1]+1.1f,p[2]};
+    float to[]={p[0]+scale*(q[0]-p[0]),from[1],p[2]+scale*(q[2]-p[2])},hit[3],normal[3];
+    if(!ray_cast(from,to,hit,normal) || fabsf(normal[1])>.32f || vehicle_near(hit,3))return 0;
+    // A single chest-height blocker can be a beam. Allow the
+    // replan even when the head-height ray passes over it.
+    int k=breach_find(hit,1.2f);
+    if(k>=0 && g_breach[k].kind=='o')return 0;
+    // Try the existing pane interaction before marking a stalled route blocked.
+    if(dist2d(p,hit)<1.8f && breach_start(b,p,q,t))return 1;
+    for(int j=0;j<g_playerCount;j++){
+        void *s=bot_soldier(g_players[j]);
+        if(!s || g_players[j]==b->player)continue;
+        const float *a=soldier_pos(s);
+        if(a && fabsf(a[1]-p[1])<1.6f && dist2d(a,hit)<.55f)return 0;
+    }
+    // Penalize the obstructed waypoint and the obstacle itself so
+    // nearby candidate paths can pass around either side.
+    float obstacle[]={hit[0],p[1],hit[2]};
+    // Replanning on the same side of the same obstacle often snaps back
+    // to the same grid cell. Move to a clear, grounded start before retrying.
+    if(b->contactAt>b->spawnAt && t-b->contactAt<5500 &&
+       dist2d(obstacle,b->wallContact)<1.4f && fabsf(obstacle[1]-b->wallContact[1])<.7f){
+        float away=atan2f(p[0]-hit[0],p[2]-hit[2]),best=1e9f;
+        for(int k=0;k<5;k++){
+            float angle=away+(k%2?1:-1)*((k+1)/2)*.59f,candidate[3];
+            if(!walk_side(p,angle,2.1f,candidate) || fabsf(candidate[1]-p[1])>.5f ||
+               !playarea_inside(candidate[0],candidate[2],1))continue;
+            float cost=dist2d(candidate,b->target);
+            if(!door_walk(candidate,q))cost+=4;
+            if(cost<best){best=cost;memcpy(b->retreat,candidate,12);}
+        }
+        if(best<1e9f)b->retreatUntil=t+1350;
+        b->contactAt=0;
+    }else{
+        memcpy(b->wallContact,obstacle,12);b->contactAt=t;
+    }
+    nav_avoid_foot_point(g_nav,obstacle);
+    nav_avoid_foot_point(g_nav,q);
+    b->fixedDetourUntil=t+9000;
+    b->npts=b->wp=0; b->route=b->lroute=-1; b->planAt=0;
+    b->directAt=0; b->slowSince=b->slideUntil=0;
+    resume_drop(i);nav_cancel_path(i);
+    static unsigned reports;
+    if(reports++<48)H->log("wall detour: %s at %.1f %.1f %.1f avoiding %.1f %.1f %.1f",
+        (char*)b->player+OFF_PLAYER_NAME,p[0],p[1],p[2],q[0],q[1],q[2]);
+    return 1;
+}
+
+// A bot can run at full speed and keep returning to the same patch.
+// Compare a short history with the current floor and the same destination.
+typedef struct {
+    float p[16][3],goal[3];
+    int count,head;
+    ULONGLONG sample,cool;
+} WalkHistory;
+static WalkHistory walkHistory[MAX_BOTS];
+static void check_walk_loop(int i,Bot *b,const float *p,ULONGLONG t){
+    WalkHistory *w=walkHistory+i;
+    if(!g_nav || g_navBuilding)return;
+    if(w->sample<=b->spawnAt)w->cool=0;
+    if(!rescue_mode() && (b->wp>=b->npts || dist2d(p,b->target)<3)){
+        w->count=w->head=0;return;
+    }
+    if(w->sample<=b->spawnAt || t>w->sample+950 || b->doorId || b->doorCross ||
+       b->takingAt || b->brStage || b->enemy || g_fight[i].state!=CS_IDLE ||
+       t<g_mx[i].vaultUntil || t<b->openingUntil || (b->buttons&BTN_INTERACT) ||
+       dist2d(w->goal,b->target)>3 || fabsf(w->goal[1]-b->target[1])>1){
+        w->head=w->count=0;memcpy(w->goal,b->target,12);
+        w->sample=t;return;
+    }
+    if(t<w->sample+400 || t<w->cool)return;
+    w->sample=t;
+    float walked=0,spread=0;
+    const float *prev=p;
+    for(int j=1;j<=w->count;j++){
+        const float *q=w->p[(w->head+16-j)%16];
+        walked+=dist2d(prev,q);prev=q;
+        spread=fmaxf(spread,fabsf(q[1]-p[1]));
+        if(j<8 || walked<7 || spread>1.1f || dist2d(p,q)>1.65f)continue;
+        if(b->wp>=0 && b->wp<b->npts){
+            const float *bad=b->path+3*b->wp;
+            if(dist2d(p,bad)<6 && dist2d(bad,b->target)>3 && (!door_walk(p,bad) || fabsf(p[1]-bad[1])>.55f))
+                nav_avoid_foot_point(g_nav,bad);
+        }
+        H->log("walk loop: %s walked %.1f m back to %.1f %.1f %.1f, replanning for %.1f %.1f %.1f",
+            (char*)b->player+OFF_PLAYER_NAME,walked,p[0],p[1],p[2],b->target[0],b->target[1],b->target[2]);
+        for(int k=1;k<=j;k++)
+            nav_walk_loop(i,g_nav,w->p[(w->head+16-k)%16]);
+        if(rescue_mode()){
+            // The eastern street turns north before the western junction.
+            if(rescueUse[i].corridor>0 && !rescueUse[i].inbound &&
+               (p[2]<-112 || (rescueUse[i].corridor==2 && p[0]>270 && p[2]<-90)) &&
+               !strcmp(g_levelKey,"mp_desert05_Hostage0") && !rescueUse[i].carrier)
+                rescueUse[i].inbound=-1;
+            RescueUse *use=rescueUse+i;
+            if(!use->carrier && use->assigned){
+                for(int h=0;h<g_hostageN;h++){
+                    if(hostageIds[h]!=use->assigned || dist2d(p,g_hostage[h])>14 ||
+                       fabsf(p[1]-g_hostage[h][1])>1.6f || dist2d(g_hostageHome[h],g_hostage[h])>2)continue;
+                    if(use->entryValid){
+                        memcpy(use->stance,use->entry,12);use->stanceUntil=t+8000;
+                    }
+                    memcpy(use->failedRoom,g_hostage[h],12);use->roomFailures=1;
+                    use->entryUntil=0;use->entryValid=0;
+                    break;
+                }
+            }
+            if(rescueUse[i].postId){
+                memcpy(rescueUse[i].failedPost,rescueUse[i].post,12);
+                rescueUse[i].avoidPostUntil=t+45000;
+                rescueUse[i].review=0;
+                rescueUse[i].postId=NULL;
+            }
+        }
+        bank_clear_plan(i,b);
+        b->directAt=b->exploreUntil=b->escapeUntil=b->slideUntil=b->slowSince=0;
+        b->fixedDetourUntil=t+11000;b->trailRetryAt=t+12000;
+        w->cool=t+7000;w->count=0;return;
+    }
+    memcpy(w->p[w->head],p,12);w->head=(w->head+1)%16;
+    if(w->count<16)w->count++;
+}
+
 static void plan(int i, Bot *b, const float *pos)
 {
     ULONGLONG t = now_ms();
@@ -1323,7 +1580,22 @@ static void plan(int i, Bot *b, const float *pos)
         }
         return;
     }
-    if (t<b->fixedDetourUntil && !b->npts) {
+    // Compare to the planned destination, including cumulative movement
+    // by a carrier or escort target over many small updates.
+    if(b->npts && b->planAt && (b->objRoute || b->targetFlag>=0) &&
+       ((fabsf(b->target[1]-b->planTo[1])>1.6f && dist2d(b->target,b->planTo)<4) ||
+        (b->objRoute && b->targetFlag<0 && t>=b->planAt+900 && dist2d(b->target,b->planTo)>8))){
+        g_planDeferAt[i]=0;g_stopgapRoute[i]=0;
+        b->wp=b->npts=0;b->planAt=0;resume_drop(i);nav_cancel_path(i);
+    }
+    int runner=bank_mode()>=2 && bankJobs[i].player==b->player &&
+        (bankJobs[i].haul || bankJobs[i].roofGuard || bankJobs[i].retrieving || bankJobs[i].clearFor || bankJobs[i].action==BANK_CHASE || (bankJobs[i].action==BANK_PICK && dist2d(pos,b->target)<48));
+    // A learned trail ending several rooms away must not replace a short
+    // indoor move, a stair entry, or a specific approach waypoint.
+    if(rescue_mode() && (rescueUse[i].guideId || rescueUse[i].lane==5 || rescueUse[i].corridor || fabsf(pos[1]-b->target[1])>1.5f || dist2d(pos,b->target)<24 || (rescueUse[i].lane && !rescueUse[i].finished)))
+        runner=1;
+    if (t<b->fixedDetourUntil && (!b->npts || b->wp>=b->npts)) {
+        if(b->planAt && t-b->planAt<(rescue_mode()?90:350) && dist2d(b->target,b->planTo)<2)return;
         nav_set_path_owner(i);
         b->npts=nav_find_path(g_nav,ray_cast,pos[0],pos[1],pos[2],b->target[0],b->target[1],b->target[2],b->path,BRAIN_PATH_MAX);
         nav_set_path_owner(-1);
@@ -1337,12 +1609,12 @@ static void plan(int i, Bot *b, const float *pos)
     if (!b->npts && b->planAt && t < b->planAt + 1500 && dist2d(b->target, b->planTo) < 3) return;   // none found: retry in 1.5 s
     // At the end of its route and at the target (or as near as the route got): nothing to plan. It used to plan again every
     // frame there - about one plan a second per bot on Code Blue, each a fresh learned / saved route.
-    if (b->npts && b->wp >= b->npts && dist2d(pos, b->target) < 3 && fabsf(pos[1] - b->target[1]) < 2.5f && dist2d(b->target, b->planTo) < 1) return;
+    if (b->npts && b->wp >= b->npts && dist2d(pos, b->target) < 3 && foot_connector(pos,b->target) && fabsf(pos[1] - b->target[1]) < 1.6f && dist2d(b->target, b->planTo) < 1) return;
     if (b->npts && b->wp >= b->npts && t < b->planAt + 1500 && dist2d(b->target, b->planTo) < 3) return;   // (ended short of it: not every frame either)
     // (earlier development code) waiting on the planner queue: look again in 0.3 s, not every frame
-    if (g_planDeferAt[i] && t < g_planDeferAt[i] + 300 && dist2d(b->target, b->planTo) < 3) return;
+    if (g_planDeferAt[i] && t < g_planDeferAt[i] + (rescue_mode()?75:300) && dist2d(b->target, b->planTo) < 3) return;
     g_stopgapRoute[i] = 0;
-    if (resume_route(i, b, pos, t)) { memcpy(b->planTo, b->target, 12); return; }   // (2026-11-15: back onto the route it was on)
+    if (!runner && resume_route(i, b, pos, t)) { memcpy(b->planTo, b->target, 12); return; }   // (2026-11-15: back onto the route it was on)
     g_planWhy[!b->npts ? 0 : b->wp >= b->npts ? 1 : 2]++;
     {   // (trace: "plantrace": the next 40 plans begun by bot 5 - what it was doing, where it was going)
         if (g_planTrace > 0 && i == 5) { g_planTrace--; H->log("plantrace: %s npts %d wp %d target %.1f %.1f %.1f planTo %.1f %.1f %.1f flag %d why %s fight %d", (char *)b->player + OFF_PLAYER_NAME,
@@ -1350,15 +1622,8 @@ static void plan(int i, Bot *b, const float *pos)
     }
     memcpy(b->planTo, b->target, 12);
     b->lroute = -1; g_lrSeed = b->seed; g_lrPick = -1;
-    // Going for a flag: a learned route first - a way a player walked there, or a bot trip that got there with no trouble
-    // (the tester: "are the bots actually learning anything?" - they learned, but the planner's saved routes were always taken
-    // first, so the learned ones were only used by lost bots). Then a saved route (joined at its nearest point), then its
-    // own plan.
-    // 1 plan in 20 (per bot, changing every 30 s) is the bot's own, so new ways still get tried and learned; the other 19
-    // must use a known route - learned, saved, or the nearest point of one (the tester: "mandatory 95% of the time").
-    // (the tester 2026-10-26: "ALL BOTS AT ALL TIMES INCLUDING AT RESPAWN SHOULD HAVE ROUTES ASSIGNED" - the 1-in-20 own plans
-    // are gone: a known route whenever there is one; the bot plans its own only when none fits.)
-    int own = 0;
+    // Carriers use their own path to extraction. Other bots prefer learned and saved routes.
+    int own = runner;
     if ((b->targetFlag >= 0 || b->objRoute) && own) g_plansOwn++;
     if ((b->targetFlag >= 0 || b->objRoute) && !own) {
         int n = human_route_to_flag(pos, b->target, b->path, BRAIN_PATH_MAX);
@@ -1372,11 +1637,11 @@ static void plan(int i, Bot *b, const float *pos)
     // A teammate already walking to the same target with a route that passes within 6 m of us (a clear straight line
     // to it): share it from that point. With 63 bots a third of them were standing waiting for the planner, mostly
     // right next to someone who already had the route (spawn waves going to the same flag).
-    if ((b->targetFlag >= 0 || b->objRoute)) {
+    if (!runner && (b->targetFlag >= 0 || b->objRoute)) {
         int best = -1, bestK = 0; float bd = 6;
         for (int o = 0; o < H->botCount; o++) {
             Bot *ob = &g_bot[o];
-            if (ob == b || ob->npts < 3 || ob->targetFlag != b->targetFlag || dist2d(ob->target, b->target) > 4) continue;
+            if (!share_foot_route(b,ob,o) || ob->npts < 3 || ob->targetFlag != b->targetFlag || dist2d(ob->target, b->target) > 4) continue;
             if (ob->route < 0 && ob->lroute < 0) continue;   // (the tester 2026-11-15: "always stick to routes") only a teammate on a real route - not its grid walk
             for (int k = ob->wp > 0 ? ob->wp - 1 : 0; k < ob->npts && k < ob->wp + 8; k++) {
                 float d = dist2d(pos, &ob->path[k * 3]);
@@ -1392,7 +1657,7 @@ static void plan(int i, Bot *b, const float *pos)
             return;
         }
     }
-    if (target_dead(b->target)) {   // known unreachable for now: a route a human walked, else wait for the retry
+    if (!runner && target_dead(b->target)) {   // known unreachable for now: a route a human walked, else wait for the retry
         g_deadSkips++;
         int h = human_route_pick(pos, b->target, b->path, BRAIN_PATH_MAX);
         b->planAt = t; b->npts = h; b->wp = 0;
@@ -1438,6 +1703,7 @@ static void plan(int i, Bot *b, const float *pos)
     int n = nav_find_path(g_nav, ray_cast, pos[0], pos[1], pos[2], b->target[0], b->target[1], b->target[2], b->path, BRAIN_PATH_MAX);
     int deferred = !n && nav_last_deferred();
     nav_set_path_owner(-1);
+    if (deferred && runner) { g_planDeferAt[i]=t; memcpy(b->planTo,b->target,12); return; }
     if (deferred) { plan_stopgap(i, b, pos, t); return; }   // still planning: keep the old route, else a known one meanwhile
     if (!n && (strstr(nav_last_error(), "exhausted") || strstr(nav_last_error(), "limit"))) target_mark_dead(b->target);
     if (!n) {   // lost: a route a human player walked that gets us closer, if there is one
@@ -1502,6 +1768,12 @@ static void steer_towards(Bot *b, void *soldier, const float *to)
     b->strafe = g_strafeSign * sinf(err);
     float m = fmaxf(fabsf(b->fwd), fabsf(b->strafe));
     if (m > 0.01f) { b->fwd /= m; b->strafe /= m; }
+    // Brake into a turn instead of applying full lateral acceleration
+    // after passing a close waypoint. Preserve combat and vault inputs.
+    if(!b->inVehicle && !b->enemy && !b->brStage && pd<2.25f && fabsf(err)>.65f){
+        float speed=fmaxf(.42f,pd/2.25f);
+        b->fwd*=speed;b->strafe*=speed;
+    }
 }
 
 static void bot_think(int i)
@@ -1526,17 +1798,20 @@ static void bot_think(int i)
     void *soldier = bot_soldier(player);
     ULONGLONG t = now_ms();
     if (!soldier) {
-        if(b->alive)jobs_drop(i,b,now_ms());
+        if(b->alive){bank_loss(i,t);jobs_drop(i,b,t);}
         if (b->alive && g_learn) bl_note_death(g_learn, b->lastPos);
         b->trailRetryAt = b->scrapeAt = b->slowSince = b->slideUntil = 0;
         b->doorId=0;b->doorCheck=b->fixedDetourUntil=0;
+        b->pursuitTarget=NULL;b->pursuitUntil=0;
+        b->jobCar=NULL;b->jobRideUntil=b->jobWalkUntil=0;
         b->alive = 0; b->openingUntil=0; b->npts = 0; b->fwd = b->strafe = b->turn = 0; b->buttons = 0; b->brStage = 0; resume_drop(i);
         return;
     }
     const float *pos = soldier_pos(soldier);
-    b->buttons = 0; b->why = "walking";
+    b->buttons = 0; if(b->action==4)b->action=0; b->why = "walking";
     int team = FIELD(player, OFF_PLAYER_TEAM, int);
-    if (!b->alive) { b->alive = 1; memcpy(b->progressPos, pos, 12); b->progressAt = t; b->targetFlag = -1; b->route = -1; b->lroute = -1; routes_note_spawn(team, pos); b->spawnAt = t; memcpy(b->spawnPos, pos, 12); }
+    if (!b->alive && rescue_mode()) deployed[i]=player;
+    if (!b->alive) { b->pushAt=b->pushUntil=b->crowdSince=b->passCheck=0; b->directAt=b->waitDirAt=b->sideAt=b->noRouteSince=0; b->retreatUntil=b->contactAt=0; b->alive = 1; memcpy(b->progressPos, pos, 12); b->progressAt = t; b->targetFlag = -1; b->route = -1; b->lroute = -1; routes_note_spawn(team, pos); b->spawnAt = t; memcpy(b->spawnPos, pos, 12); }
     if (heli_ledge(i, b, soldier, pos, team, t)) { b->alive = 1; return; }
     memcpy(b->lastPos, pos, 12);
     // Sitting in a passenger seat (a shooting seat keeps the soldier as the controllable): stay while someone drives
@@ -1569,6 +1844,20 @@ static void bot_think(int i)
     }
 
 
+    // Combat, route search and breach animations can skip the interaction
+    // tick. Observe the crossing on the movement tick while still nearby.
+    if(b->doorId>0 && b->doorId<=mapDoorCount && b->doorRetry==2 && b->doorPressed){
+        MapDoor *gate=&mapDoors[b->doorId-1];
+        float x=pos[0]-gate->gate[0],z=pos[2]-gate->gate[2];
+        float start=(b->doorProbe[0]-gate->gate[0])*gate->nx+(b->doorProbe[2]-gate->gate[2])*gate->nz;
+        float end=x*gate->nx+z*gate->nz;
+        if(gate->paired && !gate->remote && !b->doorAccess &&
+           fabsf(pos[1]-b->doorProbe[1])<1.1f && fabsf(x*gate->nz-z*gate->nx)<1.65f &&
+           start*end<0 && fabsf(end)>.35f && fabsf(end)<7.f){
+            H->log("door index: %s crossed after local interaction at %.1f %.1f",(char*)player+OFF_PLAYER_NAME,pos[0],pos[2]);
+            b->doorId=0;b->doorCheck=t+900;gate->busyUntil=t;gate->failedAt=0;
+        }
+    }
     if (drop_descent(i, b, soldier, pos, t)) return;
     if (parachute_fall(i, b, soldier, pos, t, b->target)) { b->why = "parachuting"; b->progressAt = t; return; }
 
@@ -1577,8 +1866,10 @@ static void bot_think(int i)
         memcpy(b->progressPos, pos, 12);
         return;
     }
+    int urgentBag=bank_mode()>=2 && bankJobs[i].player==player && bankJobs[i].life==soldier &&
+        (bankJobs[i].haul || bankJobs[i].retrieving);
     // Keep the switch route alive even when the main objective planner replans.
-    if(!b->doorId && !b->enemy && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE)
+    if(!urgentBag && !b->doorId && !b->enemy && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE)
         door_assist(b,pos,t);
     if (b->doorId && !b->enemy && g_fight[i].state==CS_IDLE &&
         mapped_door_tick(b,soldier,pos,b->target,t)) return;
@@ -1587,7 +1878,7 @@ static void bot_think(int i)
     if(b->doorCross && !b->enemy && g_fight[i].state==CS_IDLE){
         const float *step=wall_opening(b,pos,b->target,t);
         if(step){
-            if(!foot_connector(b->openingNear,b->openingFar)){
+            if(!door_walk(b->openingNear,b->openingFar) && !foot_connector(b->openingNear,b->openingFar) && !door_walk(pos,b->openingFar)){
                 b->openingUntil=0;b->doorCross=0;b->planAt=0;
             }else{
                 b->buttons|=BTN_USE_RELEASE;
@@ -1596,9 +1887,14 @@ static void bot_think(int i)
         }
     }
     if(!b->enemy && !b->brStage && g_fight[i].state==CS_IDLE && g_gear[i].kind==GS_NONE &&
-       vault_yield(b,soldier,pos,t))return;
+       !urgentBag && vault_yield(b,soldier,pos,t))return;
     int job=bank_target(i,b,team,pos,soldier,t);
     int flagRun=0;
+    if(!job && rescue_mode()){
+        job=rescue_target(i,b,team,pos,soldier,t);
+        if(job==2)return;
+        if(job){b->objRoute=1;flagRun=rescueUse[i].carrier;}
+    }
     if(!job && ctf_mode() && team>=1 && team<=2){
         void *holder=NULL;
         float drop[3]={0};
@@ -1612,10 +1908,11 @@ static void bot_think(int i)
     int protectedRole=flagRun || (extra && ((jobs.mode==MJ_SQUAD && jobs.runner[i].carry>t) ||
                                (jobs.mode==MJ_CROSS && !strcmp(b->why,"VIP escaping"))));
     if(extra)job=extra;
-    if(!protectedRole && job!=2 && (!job || (!bankJobs[i].haul && !bankJobs[i].escortOf)) && field_service(i,b,soldier,pos,team,t))return;
+    int rush=job && bank_mode()>=2 && (bankJobs[i].haul || (bankJobs[i].retrieving && bankJobs[i].action==BANK_PICK));
+    if(!(job && rescue_mode()) && !rush && !protectedRole && job!=2 && (!job || (!bankJobs[i].haul && !bankJobs[i].escortOf && !bankJobs[i].clearFor && !bankJobs[i].roofGuard && bankJobs[i].action!=BANK_CHASE)) && field_service(i,b,soldier,pos,team,t))return;
     if(job==2)return;
-    int courier=protectedRole || (job && bankJobs[i].haul);
-    int defendRun=courier && bankJobs[i].action==BANK_ESCAPE && bankJobs[i].leg==2 && bank_mode()!=3;
+    int courier=rush || protectedRole || (job && bankJobs[i].haul);
+    int defendRun=courier && !rush && bankJobs[i].action==BANK_ESCAPE && bankJobs[i].leg==2 && bank_mode()!=3;
     if(courier && !defendRun){b->enemy=NULL;g_fight[i].state=CS_IDLE;b->pitch=0;}
     if(!job)choose_target(i, b, team, pos);
     if (b->target[0] == 0 && b->target[2] == 0) { b->fwd = b->strafe = b->turn = 0; return; }
@@ -1750,7 +2047,11 @@ static void bot_think(int i)
     // (2026-11-16) Get In!: a bot a human called to their vehicle goes there first, fighting or not, and boards it the same way.
     float gvp[3]; const char *gname = "";
     int calledK = courier || (job && bankJobs[i].escortOf)?-1:getin_target(i, gvp, &gname);
-    if (calledK >= 0 || (!assisting && (b->targetFlag >= 0 || (extra && jobs.mode==MJ_HOT)) && g_fight[i].state == CS_IDLE && !b->enemy)) {
+    // Leave package carriers and their escorts together. Other long trips may use the shared road network.
+    int jobRide=job && !extra && bank_mode() && !bankJobs[i].roofGuard && bankJobs[i].action!=BANK_CHASE && !courier && !bankJobs[i].escortOf &&
+        !bankJobs[i].since && !b->doorId && !b->brStage && t>=b->jobWalkUntil && dist2d(pos,b->target)>90;
+    b->jobCar=NULL;
+    if (calledK >= 0 || (!assisting && (jobRide || b->targetFlag >= 0 || (extra && jobs.mode==MJ_HOT)) && g_fight[i].state == CS_IDLE && !b->enemy)) {
         float vp[3]; const char *vname = "";
         int k = calledK >= 0 ? calledK : vehicle_to_take(i, pos, b->target, vp, &vname);
         if (calledK >= 0) { memcpy(vp, gvp, 12); vname = gname; }
@@ -1765,6 +2066,11 @@ static void bot_think(int i)
             static unsigned gl; if (gl++ < 60) H->log("drive: %s couldn't get into the %s after 12 s at its doors", (char *)player + OFF_PLAYER_NAME, vname);
         }
         if (k >= 0) {
+            if(jobRide && calledK<0){
+                b->jobCar=vehicle_known_ptr(k);
+                memcpy(b->jobDest,b->target,12);
+                b->jobRideUntil=t+90000;
+            }
             int vair = name_is_air(vname);
             if (dist2d(pos, vp) < 6.0f && fabsf(pos[1] - vp[1]) < 3.5f) {   // (and on its level: a roof helicopter is overhead from the floors below)
                 if (b->takingAt && b->takeVeh != vehicle_known_ptr(k)) b->takingAt = 0;   // (another vehicle: its own 12 s, nearest door first)
@@ -1803,7 +2109,10 @@ static void bot_think(int i)
                 b->why = "boarding at vehicle door";
                 return;
             }
-            if (dist2d(b->target, vp) > 2) { memcpy(b->target, vp, 12); b->npts = 0; }
+            if (dist2d(b->target, vp) > 2) {
+                if(!jobRide || dist2d(b->planTo,vp)>3)b->npts=0;
+                memcpy(b->target,vp,12);
+            }
             if (dist2d(pos, vp) < 60.0f) b->buttons |= BTN_SPRINT;   // (runs to it)
             // (the tester 2026-11-07: "there are choppers on roofs, make bots route there - stairs inside the buildings, sometimes knife windows") The planner takes it there over the
             // grid and the learned routes (stairs, lifts and glass included). A helicopter 4 m+ above the bot: watched, below.
@@ -1827,6 +2136,37 @@ static void bot_think(int i)
     if (b->escapeUntil && t < b->escapeUntil && dist2d(pos, b->escape) > 2) memcpy(b->target, b->escape, 12);   // (targetFlag kept: changing it re-plans every frame)
     else if (b->escapeUntil) { b->escapeUntil = 0; b->npts = 0; b->planAt = 0; }
 
+    if(b->retreatUntil){
+        if(t<b->retreatUntil && !b->enemy && !b->doorId && !b->doorCross &&
+           !b->openingUntil && !b->brStage && !b->takingAt && !(b->buttons&BTN_INTERACT) &&
+           g_fight[i].state==CS_IDLE && t>=g_mx[i].vaultUntil &&
+           dist2d(pos,b->retreat)>.5f && dist2d(pos,b->retreat)<3 &&
+           fabsf(pos[1]-b->retreat[1])<.65f && foot_connector(pos,b->retreat)){
+            steer_towards(b,soldier,b->retreat);b->buttons&=~BTN_SPRINT;
+            b->why="stepping clear to replan";return;
+        }
+        b->retreatUntil=0;
+    }
+    check_walk_loop(i,b,pos,t);
+    // Check before crowd separation and door handling can consume the tick.
+    static struct { float from[3]; ULONGLONG since, next; } wallWatch[MAX_BOTS];
+    if(wallWatch[i].since<=b->spawnAt || dist2d(pos,wallWatch[i].from)>2.4f ||
+       fabsf(pos[1]-wallWatch[i].from[1])>1.25f || b->enemy){
+        wallWatch[i].since=t; memcpy(wallWatch[i].from,pos,12);
+    } else if(t>wallWatch[i].since+3000 && t>=wallWatch[i].next){
+        wallWatch[i].next=t+750+(b->seed%250);
+        const float *blockedTarget=b->wp>=0 && b->wp<b->npts
+            ? b->path+3*b->wp : b->target;
+        if(stalled_wall(i,b,pos,blockedTarget,t)){
+            wallWatch[i].since=t;
+            // Leave this frame stationary. The rejected direction must not
+            // survive through the movement fallback below.
+            b->fwd=b->strafe=b->turn=0;
+            b->buttons &= ~BTN_SPRINT;
+            if(!b->brStage)b->why="replanning around a wall";
+            return;
+        }
+    }
     if (!b->doorId) plan(i, b, pos);
     if (tdm_mode() && b->wp>=0 && b->wp<b->npts && !tdm_segment_inside(pos,b->path+3*b->wp)) {
         b->npts=b->wp=0;resume_drop(i);nav_cancel_path(i);b->planAt=0;
@@ -1876,11 +2216,32 @@ static void bot_think(int i)
     // (2.2 m: at 1.6 bots circled points they had all but reached, flipping left / right.) And on the same floor: in
     // Downtown's garage the route ran along the level below - bots "reached" each point from the floor above it, then
     // walked into the walls up there (the tester, 2026-10-25). A point more than 2.2 m above / below isn't reached yet.
-    while (b->npts && b->wp < b->npts && dist2d(pos, &b->path[b->wp * 3]) < 0.75f && fabsf(pos[1] - b->path[b->wp * 3 + 1]) < 1.1f) b->wp++;
+    while(b->wp<b->npts){
+        const float *step=b->path+3*b->wp;
+        float rise=fabsf(pos[1]-step[1]);
+        if(dist2d(pos,step)>=.75f || rise>=1.1f)break;
+        // A landing directly overhead is still a different surface.
+        if(rise>.55f && !foot_connector(pos,step))break;
+        b->wp++;
+    }
+    int recoveringLoop= t<walkHistory[i].cool;
+    int gradeLock=b->wp>=0 && b->wp<b->npts && on_stairs(b,pos);
     // Look ahead: when the point after the next one is in plain view (body-wide, knee and chest), head for it instead -
     // round corners smoothly rather than walking out to each route point and turning there. Every 300 ms.
-    if (b->npts && b->wp + 1 < b->npts && t >= b->lookAheadAt && dist2d(pos, &b->path[b->wp * 3]) < 6) {
-        b->lookAheadAt = t + 300;
+    if (!recoveringLoop && !gradeLock && b->npts && b->wp + 1 < b->npts && t >= b->lookAheadAt && dist2d(pos, &b->path[b->wp * 3]) < 6) {
+        b->lookAheadAt = t + (rush?130:300);
+        if(rush && !b->doorId && !b->openingUntil && !b->brStage){
+            // Cut only clear, continuous stretches on this floor.
+            int end=b->wp+5;
+            if(end>=b->npts)end=b->npts-1;
+            for(int k=end;k>b->wp+1;k--){
+                const float *q=b->path+3*k;
+                if(dist2d(pos,q)>16 || fabsf(q[1]-pos[1])>1.2f)continue;
+                if(foot_connector(pos,q) && floor_continuous(pos,q) && nav_segment_clear(ray_cast,pos,q)){
+                    b->wp=k-1;break;
+                }
+            }
+        }
         const float *nx = &b->path[(b->wp + 1) * 3];
         const float *corner=&b->path[3*b->wp]; float ahead[3];
         if ((dist2d(pos,nx)<14 && foot_connector(pos,nx)) ||
@@ -1899,15 +2260,21 @@ static void bot_think(int i)
                 const float *q = &b->path[k * 3]; float d = dist2d(pos, q);
                 if (d < nd - 1.0f && fabsf(q[1] - pos[1]) < 2.2f) { nd = d; nk = k; }
             }
-            if (nk > b->wp && foot_connector(pos, &b->path[nk * 3])) { b->wp = nk; rejoins++; }
+            if (!recoveringLoop && !gradeLock && nk > b->wp && foot_connector(pos, &b->path[nk * 3])) { b->wp = nk; rejoins++; }
             const float *w = &b->path[b->wp * 3];
             float gap=dist2d(pos,w);
-            int stacked=gap<5 && fabsf(pos[1]-w[1])>1.4f+0.9f*gap;
+            int stacked=gap<5 && fabsf(pos[1]-w[1])>.70f+.82f*gap && !foot_connector(pos,w);
             if (g_fight[i].state == CS_IDLE && !b->doorId && !b->openingUntil &&
                 (stacked || (gap>15 && !nav_segment_clear(ray_cast,pos,w)))) {
                 if (!offSince[i]) offSince[i] = t;
                 else if (t - offSince[i] > (stacked?750:3000)) {
-                    offSince[i] = 0; offReplans++; b->npts = 0; b->planAt = 0;
+                    offSince[i] = 0; offReplans++;
+                    if(stacked){
+                        b->fixedDetourUntil=t+10000;
+                        b->trailRetryAt=t+11000;
+                        resume_drop(i);nav_cancel_path(i);
+                    }
+                    b->npts = 0; b->planAt = 0;
                     static unsigned ol; if (ol++ < 60) H->log("route: %s is %.0f m off its route with no way straight back - joins one again (%u rejoins, %u re-plans so far)", (char *)player + OFF_PLAYER_NAME, dist2d(pos, w), rejoins, offReplans);
                 }
             } else offSince[i] = 0;
@@ -1918,9 +2285,20 @@ static void bot_think(int i)
     // a retarget. Use the direct line only if it stays walkable. While planning, try a nearby open passage.
     int hold = 0;
     if (b->npts && b->wp < b->npts) b->noRouteSince = 0;
-    else if (g_nav && !g_navBuilding && (dist2d(pos, b->target) > 2.5f || fabsf(pos[1] - b->target[1]) > 1.8f)) {
+    else if(g_nav && !g_navBuilding &&
+            (job || dist2d(pos,b->target)>.45f || fabsf(pos[1]-b->target[1])>.45f)){
+        // Even a short objective move can point through a partition.
+        // Check clearance before using the direct movement fallback.
         if (!b->noRouteSince) b->noRouteSince = t;
-        if (t >= b->directAt) { b->directAt = t + 400; b->directOk = nav_direct_route(g_nav, ray_cast, pos, b->target) && floor_continuous(pos,b->target); }
+        if(dist2d(b->directFrom,pos)>.65f || fabsf(b->directFrom[1]-pos[1])>.35f ||
+           dist2d(b->directTo,b->target)>.45f || fabsf(b->directTo[1]-b->target[1])>.35f)
+            b->directAt=b->waitDirAt=0;
+        if(t>=b->directAt){
+            memcpy(b->directFrom,pos,12);memcpy(b->directTo,b->target,12);
+            b->directAt=t+(rescue_mode()?120:250);
+            b->directOk=dist2d(pos,b->target)<3 ? foot_connector(pos,b->target) :
+                nav_direct_route(g_nav,ray_cast,pos,b->target) && floor_continuous(pos,b->target);
+        }
         hold = !b->directOk;
     }
     // Waiting for its route (63 bots share one planner: after a flag changes hands 30 requests queue up and bots stood
@@ -1928,7 +2306,10 @@ static void bot_think(int i)
     // way that points most towards the target - 12 rays at knee and chest height (6 m), floor 3 m out, no drop - looked
     // at every 600 ms. The planned route takes over when it arrives.
     float waitAim[3];
-    if (hold) {
+    // Walking speculatively while a search is pending changes its origin
+    // and sends agents back underneath stacked goals. Await the path.
+    if (hold && t>=b->fixedDetourUntil && fabsf(pos[1]-b->target[1])<=1.25f &&
+        nav_path_state(i,NULL)==0 && dist2d(pos,b->target)>=12) {
         if (t >= b->waitDirAt) {
             b->waitDirAt = t + 600;
             float best = -1e9f, want = atan2f(b->target[0] - pos[0], b->target[2] - pos[2]);
@@ -1962,21 +2343,27 @@ static void bot_think(int i)
         return;
     }
     if (g_fight[i].state == CS_IDLE && !b->enemy) {
-        if(!assisting && !courier && !b->doorId && !b->openingUntil && !b->brStage && !b->takingAt &&
+        if(!gradeLock && !assisting && !courier && !b->doorId && !b->openingUntil && !b->brStage && !b->takingAt &&
            !(b->buttons & BTN_INTERACT) && !b->doorCross && !b->poolSince &&
            crowd_step(i,b,soldier,team,pos,hold?b->target:aim,hold,t))return;
         if (!b->openingUntil && !b->brStage && mapped_door_tick(b,soldier,pos,aim,t)) return;
-        const float *opening=wall_opening(b,pos,hold || aim==waitAim ? b->target : aim,t);
+        int rising=pos[1]>220 && b->target[1]>pos[1]+1.6f && !hold &&
+            !strcmp(g_levelKey,"mp_downtown_Heist0") && on_stairs(b,pos) &&
+            dist2d(pos,aim)<4 && heist_lane(pos,aim);
+        const float *opening=(rising || (gradeLock && !b->openingUntil && foot_connector(pos,aim)))?NULL:wall_opening(b,pos,hold || aim==waitAim ? b->target : aim,t);
+        if(opening && !b->openingUntil && mapped_door_tick(b,soldier,pos,opening,t))return;
         if (opening) { aim=opening; hold=0; b->why="walking through doorway"; }
     }
     // A door or pane in the way: open / break it before walking on (unless an enemy needs shooting first).
-    if (b->brStage || (!b->doorId && !b->openingUntil && breach_start(b, pos, aim, t))) {
-        combat_tick(i, b, soldier, team);   // [combat.inc hook]
+    if (b->brStage || ((!hold || !rescue_mode()) && !b->doorId && !b->openingUntil && !(gradeLock && foot_connector(pos,aim)) && breach_start(b, pos, aim, t))) {
+        if(!rush)combat_tick(i, b, soldier, team);
         if (!b->enemy) { b->why = "door / pane"; breach_tick(b, soldier, t); b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }
         b->brStage = 0;
     }
-    if (!hold && !assisting && !b->openingUntil && !b->brStage && b->wp<b->npts && g_fight[i].state==CS_IDLE)
+    if (!hold && !assisting && !b->openingUntil && !b->brStage && b->wp<b->npts && g_fight[i].state==CS_IDLE && !on_stairs(b,pos))
         aim=foot_passing_room(i,b,team,pos,aim,t);
+    if(!hold && gradeLock && !assisting && !courier && !b->takingAt &&
+       !(b->buttons&BTN_INTERACT) && stair_queue(i,b,team,pos,aim,t))return;
     steer_towards(b, soldier, aim);
     if (pool_exit(b, soldier, pos, t)) { b->why = b->poolWet ? "climbing out of water" : "leaving a depression"; b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }
     if (parachute_tick(i, b, soldier, pos, t)) { b->why = "approaching jump-off point"; b->progressAt = t; memcpy(b->progressPos, pos, 12); return; }   // off a roof / falling
@@ -1984,7 +2371,7 @@ static void bot_think(int i)
     if (b->spawnAt && t - b->spawnAt < 1200 && fabsf(wrap_pi(atan2f(aim[0] - pos[0], aim[2] - pos[2]) - soldier_yaw(soldier))) > 0.5f) { b->fwd = 0; b->strafe = 0; }
     // Walking: keep off a wall at the side (1 m rays at chest height, 45 degrees off the way it goes, every 100 ms) -
     // a sidestep away from the nearer one.
-    if (!hold && !b->openingUntil && b->fwd > 0.5f && g_fight[i].state == CS_IDLE) {
+    if (!hold && !gradeLock && !b->openingUntil && b->fwd > 0.5f && g_fight[i].state == CS_IDLE) {
         if (t >= b->sideAt) {
             b->sideAt = t + 100;
             float yaw = soldier_yaw(soldier), c[3] = { pos[0], pos[1] + 1.2f, pos[2] }, h[3], nudge = 0;
@@ -1992,12 +2379,9 @@ static void bot_think(int i)
                 float a = yaw + s * 0.785398f, e[3] = { c[0] + sinf(a) * 1.0f, c[1], c[2] + cosf(a) * 1.0f };
                 if (ray_cast(c, e, h, NULL)) nudge -= s * (1.0f - dist2d(c, h));
             }
-            b->sideNudge = nudge;   // > 0: step towards the yaw - 45 deg side (a wall on the + side), < 0 the other way
-        }
-        if (b->sideNudge != 0 && t >= b->sideFloorAt) {   // floor 1 m out on the side it would step to? (every 300 ms)
-            b->sideFloorAt = t + 300;
-            float yaw = soldier_yaw(soldier), a = yaw + (b->sideNudge > 0 ? 1.5708f : -1.5708f), to[3] = { pos[0] + sinf(a), pos[1], pos[2] + cosf(a) };
-            b->sideFloorOk = floor_continuous(pos, to);
+            float landing[3];
+            b->sideNudge=nudge;
+            b->sideFloorOk=nudge!=0 && walk_side(pos,yaw+(nudge>0?1.5708f:-1.5708f),1,landing);
         }
         if (b->sideNudge != 0 && b->sideFloorOk) b->strafe = fmaxf(-1, fminf(1, b->strafe + g_strafeSign * b->sideNudge * 1.5f));
     }
@@ -2006,29 +2390,47 @@ static void bot_think(int i)
     // is now handled where routes are picked: different learned routes per bot, busy ones cost more.)
     if (hold) { b->why = "waiting for a route"; b->fwd = 0; b->strafe = 0; b->turn = 0; b->progressAt = t; memcpy(b->progressPos, pos, 12); }   // (no staring at the target through a wall)
     if (b->targetFlag >= 0 && dist2d(pos, b->target) < 1.5f && fabsf(pos[1] - b->target[1]) < 1.3f && b->wp >= b->npts) b->fwd = 0;   // holding the spot
+    if(courier && bankJobs[i].haul && bankJobs[i].escapeDest[1]>200 &&
+       !strcmp(g_levelKey,"mp_downtown_Heist0") && !b->doorId && !b->brStage)
+        runner_fire(i,b,soldier,team);
     if(!courier || defendRun){
-        if(!courier && !(job && bankJobs[i].escortOf))camp_hold(i, b, soldier, pos);
+        if(!courier && !(job && (rescue_mode() || bankJobs[i].escortOf)))camp_hold(i, b, soldier, pos);
         combat_tick(i, b, soldier, team);
     }
-    if (!courier && !(job && bankJobs[i].escortOf) && !assisting && ammo_trip(i,b,soldier,team,t)) {
+    if (!courier && !(job && (rescue_mode() || bankJobs[i].escortOf)) && !assisting && ammo_trip(i,b,soldier,team,t)) {
         b->progressAt = b->idleAt = b->progAt = t;
         memcpy(b->progressPos,pos,12); return;
     }
     b->onFootRoute = !hold && !assisting && !b->enemy && g_fight[i].state==CS_IDLE &&
         g_gear[i].kind==GS_NONE && !b->doorId && !b->openingUntil && !b->takingAt &&
         !b->brStage && !b->seatedSince;
-    movement_tick(i, b, soldier, aim);   // vault / jump low obstacles, sprint on long runs
+    movement_tick(i, b, soldier, aim);
+    if(rush && b->onFootRoute && b->fwd>.55f && fabsf(b->turn)<.85f &&
+       fabsf(b->strafe)<.65f && dist2d(pos,b->target)>3 &&
+       !(b->buttons & (BTN_CROUCH|BTN_INTERACT|BTN_FIRE|BTN_ZOOM)) && t>=g_mx[i].vaultUntil){
+        b->fwd=1;b->buttons|=BTN_SPRINT;
+    }   // vault / jump low obstacles, sprint on long runs
 
-    // Scraping along a wall: walking (forward held, not fighting, not vaulting) but under 1.4 m/s for a second - the bot
-    // is pushing diagonally into a wall or a corner. Step off it (towards the side with more room) for 0.8 s; the
-    // second time in a row the route is planned again from where it stands.
+    // Preserve precise stair and doorway steering. On open ground handle
+    // a nearby soldier before treating slow movement as a static obstacle.
     // Someone right in front (The Block's playground: a knot of bots pushing into each other, each "stuck" and blocking
     // grid links for the rest): step round them instead - not a wall, not a stuck spot.
     int crowded = 0;
-    // (mp_hills 2026-10-26: 12 cops in a 6 m knot at their spawn, every one strafing round the next - nobody got
-    // anywhere for a minute. Stepping round someone for 1.5 s without getting 1 m further: 1.2 s of walking straight on,
-    // sprinting - bodies shove past each other - and someone dead ahead with no side to it is passed on the right.)
-    if (t < b->pushUntil) { b->strafe = 0; b->fwd = 1; b->buttons |= BTN_SPRINT; b->crowdSince = 0; }
+    // Never override a deliberate stop, interaction or stair alignment.
+    if(hold || gradeLock || b->doorId || b->brStage || b->takingAt || b->doorCross || b->openingUntil || b->enemy ||
+       g_fight[i].state!=CS_IDLE || (b->buttons&BTN_INTERACT)){
+        b->crowdSince=b->pushUntil=0;
+    }
+    else if(t<b->pushUntil){
+        float yaw=soldier_yaw(soldier);
+        float ahead[]={pos[0]+1.2f*sinf(yaw),pos[1],pos[2]+1.2f*cosf(yaw)};
+        if(foot_connector(pos,ahead)){
+            b->strafe=0;b->fwd=1;b->buttons|=BTN_SPRINT;
+        }else{
+            b->pushUntil=0;b->fwd=b->strafe=0;b->buttons&=~BTN_SPRINT;
+        }
+        b->crowdSince=0;
+    }
     else if (b->fwd > 0.3f && t >= g_mx[i].vaultUntil) {
         float yaw = soldier_yaw(soldier), fx = sinf(yaw), fz = cosf(yaw);
         for (int j = 0; j < g_playerCount; j++) {
@@ -2037,59 +2439,93 @@ static void bot_think(int i)
             const float *q = soldier_pos(s2);
             float rx = q[0] - pos[0], rz = q[2] - pos[2], along = rx * fx + rz * fz, side = rx * fz - rz * fx;
             if (along > 0 && along < 1.5f && fabsf(side) < 0.9f && fabsf(q[1] - pos[1]) < 1.5f) {
-                // side > 0: they are towards yaw + 90 deg, which strafe +g_strafeSign moves to (see the wall slide) - go the other way
-                b->strafe = (side > 0.3f ? -1.0f : side < -0.3f ? 1.0f : 1.0f) * g_strafeSign * 0.9f; b->fwd = 0.5f;   // (dead ahead: to the right, the yaw + 90 side, like they do)
-                if (!b->crowdSince) { b->crowdSince = t; memcpy(b->crowdPos, pos, 12); }
-                else if (t - b->crowdSince > 1500) {
-                    if (dist2d(pos, b->crowdPos) < 1.0f) { b->pushUntil = t + 1200; static unsigned logged; if (logged++ < 20) H->log("move: %s stuck in a crowd at %.0f %.0f %.0f - pushes through", (char *)player + OFF_PLAYER_NAME, pos[0], pos[1], pos[2]); }
-                    b->crowdSince = 0;
+                float sign=side>.15f?-1.f:1.f,landing[3];
+                if(t>=b->passCheck || fabsf(wrap_pi(yaw-b->passYaw))>.32f){
+                    b->passCheck=t+140;b->passYaw=yaw;
+                    if(!crowd_landing(soldier,pos,yaw+sign*1.06f,1.25f,landing)){
+                        sign=-sign;
+                        if(!crowd_landing(soldier,pos,yaw+sign*1.06f,1.25f,landing))sign=0;
+                    }
+                    b->passSign=sign;
                 }
-                crowded = 1; b->slowSince = 0; b->progressAt = t; memcpy(b->progressPos, pos, 12);
+                b->strafe=b->passSign*g_strafeSign*.9f;
+                b->fwd=b->passSign?.5f:0;
+                b->buttons&=~BTN_SPRINT;
+                if(!b->crowdSince || dist2d(pos,b->crowdPos)>=1){
+                    b->crowdSince=t;memcpy(b->crowdPos,pos,12);
+                }else if(t-b->crowdSince>1200){
+                    if(b->pushAt && t-b->pushAt<6000 && dist2d(pos,b->pushPos)<1.6f &&
+                       fabsf(pos[1]-b->pushPos[1])<.6f){
+                        // A push already failed here. Back out to a free
+                        // anchor and replan locally without blocking allies.
+                        for(int k=0;k<5;k++){
+                            float a=yaw+(k%2?-1:1)*(1.65f+.72f*(k/2));
+                            if(!crowd_landing(soldier,pos,a,2.f,landing))continue;
+                            memcpy(b->retreat,landing,12);b->retreatUntil=t+1350;break;
+                        }
+                        if(g_nav && !g_navBuilding){
+                            nav_walk_loop(i,g_nav,q);
+                            b->fixedDetourUntil=t+6000;
+                            b->wp=b->npts=0;b->route=b->lroute=-1;
+                            b->planAt=b->directAt=g_planDeferAt[i]=0;
+                            resume_drop(i);nav_cancel_path(i);
+                        }
+                        b->pushAt=0;b->fwd=b->strafe=0;
+                        b->why="replanning around crowd";
+                        static unsigned retries;
+                        if(retries++<80)H->log("crowd: %s replans at %.1f %.1f %.1f, free landing %d",
+                            (char *)player+OFF_PLAYER_NAME,pos[0],pos[1],pos[2],b->retreatUntil>t);
+                    }else{
+                        memcpy(b->pushPos,pos,12);b->pushAt=t;b->pushUntil=t+750;
+                    }
+                    b->crowdSince=0;
+                }
+                crowded=1;
                 break;
             }
         }
     }
     if (crowded) {}
-    else if (t < b->slideUntil && dist2d(pos, b->scrapePos) < 0.9f) { b->strafe = b->slideStrafe; b->fwd = 0.3f; b->turn *= 0.3f; }   // (sidestep along the wall, barely pushing into it)
-    else if (!hold && b->fwd > 0.8f && g_fight[i].state == CS_IDLE && t >= g_mx[i].vaultUntil) {
+    else if (!hold && !b->enemy && g_fight[i].state==CS_IDLE &&
+             !b->doorId && !b->doorCross && !b->openingUntil && !b->brStage &&
+             !b->takingAt && !(b->buttons&BTN_INTERACT) && t>=g_mx[i].vaultUntil &&
+             t<b->slideUntil && dist2d(aim,b->bypassGoal)<.6f &&
+             fabsf(aim[1]-b->bypassGoal[1])<.5f && dist2d(pos,b->bypass)>.45f &&
+             foot_connector(pos,b->bypass)){
+        steer_towards(b,soldier,b->bypass); b->buttons&=~BTN_SPRINT;
+        b->why="going around obstruction";
+    }
+    else if (!hold && (fabsf(b->fwd)>.8f || fabsf(b->strafe)>.8f) &&
+             !b->enemy && !b->doorId && !b->doorCross && !b->openingUntil &&
+             !b->brStage && !b->takingAt && !(b->buttons&BTN_INTERACT) &&
+             g_fight[i].state==CS_IDLE && t>=g_mx[i].vaultUntil) {
+        b->slideUntil=0;
+        float heading=atan2f(aim[0]-pos[0],aim[2]-pos[2]);
         const float *v = (const float *)((char *)soldier + OFF_SOLDIER_VELOCITY);
         float speed = sqrtf(v[0] * v[0] + v[2] * v[2]);
         if (speed > 1.4f) b->slowSince = 0;
         else if (!b->slowSince) b->slowSince = t;
-        else if (t - b->slowSince > 1000 && !scrape_wall_ahead(pos, soldier_yaw(soldier))) b->slowSince = 0;
+        else if (t - b->slowSince > 1000 && !scrape_wall_ahead(pos, heading)) b->slowSince = 0;
         else if (t - b->slowSince > 1000) {
-            float yaw = soldier_yaw(soldier), c[3] = { pos[0], pos[1] + 1.0f, pos[2] }, room[2];
-            for (int s = 0; s < 2; s++) {
-                float a = yaw + (s ? 1.0f : -1.0f) * 1.2f, e[3] = { c[0] + sinf(a) * 3, c[1], c[2] + cosf(a) * 3 }, h[3];
-                room[s] = ray_cast(c, e, h, NULL) ? dist2d(c, h) : 3;
-            }
-            float lateral = (aim[0] - pos[0]) * cosf(yaw) - (aim[2] - pos[2]) * sinf(yaw);
-            int preferred = fabsf(lateral) > 0.3f ? lateral > 0 : room[1] >= room[0];
-            int side = preferred ? 1 : -1;
-            if (room[preferred] < 0.7f || !scrape_side_clear(pos, yaw, side)) {
-                side = -side;
-                if (room[!preferred] < 0.7f || !scrape_side_clear(pos, yaw, side)) side = 0;
-            }
             int repeated = b->scrapeAt && t - b->scrapeAt < 10000 &&
                 dist2d(pos, b->scrapePos) < 2 && fabsf(pos[1] - b->scrapePos[1]) < 1;
-            b->scrapeAt = t; memcpy(b->scrapePos, pos, sizeof b->scrapePos);
-            b->slowSince = 0;
-            if (side) {
-                b->slideStrafe = side * g_strafeSign;
-                b->slideUntil = t + 700;
-                b->strafe = b->slideStrafe; b->fwd = 0.3f;
-            } else {
-                b->strafe = b->fwd = 0;
-            }
-            if (side && !repeated) {
-                b->progressAt = t; memcpy(b->progressPos, pos, sizeof b->progressPos);
-            } else {
-                b->npts = 0; b->planAt = 0;
-                bot_block_towards(pos[0], pos[1], pos[2], pos[0] + sinf(yaw) * 4, pos[2] + cosf(yaw) * 4);
+            b->scrapeAt=t;memcpy(b->scrapePos,pos,12);b->slowSince=0;
+            int bypass=!repeated && walk_bypass(pos,aim,b->bypass);
+            b->buttons&=~BTN_SPRINT;
+            if(bypass){
+                memcpy(b->bypassGoal,aim,12);b->slideUntil=t+1250;
+                steer_towards(b,soldier,b->bypass);
+                b->why="going around obstruction";
+            }else{
+                b->strafe=b->fwd=0;
+                if(!stalled_wall(i,b,pos,aim,t)){
+                    if(g_nav && !g_navBuilding)nav_walk_loop(i,g_nav,aim);
+                    bank_clear_plan(i,b);b->fixedDetourUntil=t+5000;
+                }
             }
             b->slides++;
             static unsigned logged;
-            if (logged++ < 30) H->log("move: %s was scraping a wall at %.0f %.0f %.0f (%.1f m/s) - %s", (char *)player + OFF_PLAYER_NAME, pos[0], pos[1], pos[2], speed, side && !repeated ? "following wall towards route" : "replanning");
+            if (logged++ < 30) H->log("move: %s was scraping a wall at %.0f %.0f %.0f (%.1f m/s) - %s", (char *)player + OFF_PLAYER_NAME, pos[0], pos[1], pos[2], speed, bypass ? "clear two-leg bypass" : "replanning");
         }
     }
 
@@ -2100,7 +2536,9 @@ static void bot_think(int i)
         // Frozen: turning hard but the heading did not change (seen on ladders / mid-vault: yaw locked at 0).
         int frozen = fabsf(b->turn) > 0.5f && fabsf(wrap_pi(soldier_yaw(soldier) - b->progressYaw)) < 0.05f && !g_fight[i].locked;   // [combat.inc hook] a locked heading is not a stuck spot
         // Not while fighting / in cover (side-steps and holding still are meant), not while waiting for a route.
-        int busy = g_fight[i].state != CS_IDLE || b->enemy || hold;
+        // Crowd recovery has its own progress timer. Do not teach the
+        // shared grid that a temporary queue is a permanent obstruction.
+        int busy = crowded || t<b->pushUntil || g_fight[i].state != CS_IDLE || b->enemy || hold;
         if (!busy && moved < 0.8f && (fabsf(b->fwd) + fabsf(b->strafe) > 0.5f || frozen) && dist2d(pos, b->target) > 3) {
             float yaw = soldier_yaw(soldier), h[2] = { sinf(yaw), cosf(yaw) };
             if (g_learn) {
@@ -2112,7 +2550,7 @@ static void bot_think(int i)
             // Code Blue's upper floors went, leaving 1100-node islands. Not used.)
             if (b->route >= 0) { route_note_stuck(b->route); b->route = -1; }
             // stuck here again and again (a learned spot): follow a route a human walked out of it, if one passes by
-            if (g_learn && b->stuckSpot >= 0 && g_learn->spots[b->stuckSpot].seen >= 3 && t >= b->trailRetryAt) {
+            if (!courier && t>=b->fixedDetourUntil && g_learn && b->stuckSpot >= 0 && g_learn->spots[b->stuckSpot].seen >= 3 && t >= b->trailRetryAt) {
                 int count = human_route_pick(pos, b->target, b->path, BRAIN_PATH_MAX);
                 if (count) {
                     // Give the reachable trail a chance before backing out or picking the same trail again.
@@ -2140,12 +2578,10 @@ static void bot_think(int i)
             if (b->stuckRepeat && dist2d(pos, b->stuckAt) < 4 && t - b->stuckFirst < 25000) b->stuckRepeat++;
             else { b->stuckRepeat = 1; b->stuckFirst = t; memcpy(b->stuckAt, pos, 12); }
             if (b->stuckRepeat == 2) {
-                // Second time here: jump / vault at it whatever the height test said (fences and gates it misjudged:
-                // "they can just turn around or vault or jump"), and look for an opening - the clear way (knee and
-                // chest rays 4 m, ground at the end) nearest the way it wants to go.
+                // Retry only a low obstacle with a landing. Also scan for a clear opening.
                 float head[3]={pos[0],pos[1]+1.65f,pos[2]};
                 float high[3]={head[0]+sinf(yaw)*1.8f,head[1],head[2]+cosf(yaw)*1.8f};
-                if (!ray_cast(head,high,NULL,NULL)) movement_force_vault(i, b, t);
+                if (t>=b->fixedDetourUntil && !ray_cast(head,high,NULL,NULL)) movement_force_vault(i, b, t);
                 float want = atan2f(aim[0] - pos[0], aim[2] - pos[2]), bestA = 9, gap[3];
                 for (int k = 0; k < 16; k++) {
                     float a = k * 0.3927f, dx = sinf(a), dz = cosf(a), ok = 1;
@@ -2163,10 +2599,10 @@ static void bot_think(int i)
                 if (bestA < 9) {
                     memcpy(b->escape, gap, 12); b->escapeUntil = t + 4000;
                     static unsigned logged;
-                    if (logged++ < 40) H->log("move: %s stuck twice at %.0f %.0f %.0f - jumps at it, then tries the opening towards %.0f %.0f", (char *)player + OFF_PLAYER_NAME, pos[0], pos[1], pos[2], gap[0], gap[2]);
+                    if (logged++ < 40) H->log("move: %s stuck twice at %.0f %.0f %.0f - tries the opening towards %.0f %.0f", (char *)player + OFF_PLAYER_NAME, pos[0], pos[1], pos[2], gap[0], gap[2]);
                 }
             }
-            if (b->stuckRepeat >= 3 && g_nav && !g_navBuilding) {
+            if (b->stuckRepeat >= 3 && !courier && g_nav && !g_navBuilding) {
                 float dx = aim[0] - pos[0], dz = aim[2] - pos[2], dl = sqrtf(dx * dx + dz * dz) + 0.01f, out[3];
                 for (int tries = 0; tries < 4; tries++) {
                     float back = 8 + tries * 1.5f, side = ((b->seed + tries) & 1 ? 1 : -1) * (float)(tries * 3);
@@ -2251,7 +2687,27 @@ static volatile LONG g_routeTestBot = -1;
 static float g_rtFrom[3], g_rtTo[3]; static volatile LONG g_rtPoints;   // "routepoints x y z x y z"
 static void route_points_tick(void)
 {
-    if (!InterlockedExchange(&g_rtPoints, 0) || !g_nav || g_navBuilding) return;
+    LONG op=InterlockedExchange(&g_rtPoints,0);
+    if(!op || !g_nav || g_navBuilding)return;
+    // Sample a wall span at quarter metre intervals, perpendicular to the wall.
+    if(op==2){
+        float dx=g_rtTo[0]-g_rtFrom[0],dz=g_rtTo[2]-g_rtFrom[2],len=hypotf(dx,dz);
+        if(!isfinite(len)||len<.25f||len>24 || !nav_covers(g_nav,g_rtFrom[0],g_rtFrom[2],0) ||
+           !nav_covers(g_nav,g_rtTo[0],g_rtTo[2],0) || !isfinite(g_rtFrom[1]) || !isfinite(g_rtTo[1]))return;
+        char s[100]={0};
+        for(int j=0;j<=len*4;j++){
+            float t=j*.25f/len,x=g_rtFrom[0]+t*dx,z=g_rtFrom[2]+t*dz;
+            float a[]={x+dz/len,g_rtFrom[1],z-dx/len},b[]={x-dz/len,g_rtTo[1],z+dx/len};
+            s[j]='.';
+            if(!nav_segment_clear(ray_cast,a,b)){
+                uintptr_t body=*(uintptr_t *)g_lastHit.rest;
+                uintptr_t vt=body && !IsBadReadPtr((void *)body,8)?*(uintptr_t*)body-H->image:0;
+                s[j]=vt==0x2808310?'D':vt==0x281c580?'P':vt==0x2819d40?'#':'?';
+            }
+        }
+        H->log("passagecheck: %.2f %.2f to %.2f %.2f %s",g_rtFrom[0],g_rtFrom[2],g_rtTo[0],g_rtTo[2],s);
+        return;
+    }
     static float pts[BRAIN_PATH_MAX * 3];
     nav_set_path_owner(-1);
     int n = nav_find_path(g_nav, ray_cast, g_rtFrom[0], g_rtFrom[1], g_rtFrom[2], g_rtTo[0], g_rtTo[1], g_rtTo[2], pts, BRAIN_PATH_MAX);
@@ -2305,10 +2761,51 @@ static int g_shed, g_shedOn = 1;   // overloaded (core.c): each bot thinks every
 #include "foot_recovery.inc"
 #include "live_view.inc"
 
+// The engine reconciles its own pseudo-player list against SpawnCount
+// on the next manager update. Never remove a player from the roster here.
+static void mode_population(void)
+{
+    static ULONGLONG next;
+    static char lastMode[64];
+    static int lastGoal=-1, reported;
+    ULONGLONG t=GetTickCount64();
+    const char *mode=strrchr(g_levelKey,'_');
+    if(!mode || !*++mode || strlen(mode)>=sizeof lastMode)return;
+    if(!_stricmp(lastMode,mode) && t<next)return;
+    next=t+1000;
+    char path[96],line[128],key[64],extra;
+    snprintf(path,sizeof path,"Thugbot_population.%d.ini",H->gamePort);
+    FILE *f=fopen(path,"rb");
+    if(!f)return;
+    int goal=-1,value;
+    while(fgets(line,sizeof line,f)){
+        if(sscanf(line,"%63[A-Za-z0-9]=%3d %c",key,&value,&extra)==2 &&
+           !_stricmp(key,mode) && value>=0 && value<=63){goal=value;break;}
+    }
+    fclose(f);
+    if(goal<0)return;
+    int humans=0;
+    for(int j=0;j<g_playerCount;j++)if(!is_bot_player(g_players[j]))humans++;
+    if(goal>64-humans)goal=humans<64?64-humans:0;
+    int *setting=*(int**)(H->image+RVA_PP_SPAWN_COUNT);
+    if(!setting || IsBadReadPtr(setting,4) || *setting<0 || *setting>64 ||
+       strcmp((const char*)(H->image+RVA_PP_SPAWN_NAME),"PseudoPlayer.SpawnCount")){
+        if(!reported++)H->log("population: unsupported spawn setting, keeping server count");
+        return;
+    }
+    if(goal!=lastGoal || _stricmp(lastMode,mode)){
+        H->log("population: %s port %d, %d bots, %d other players, target %d",mode,H->gamePort,H->botCount,humans,goal);
+        strcpy(lastMode,mode);lastGoal=goal;
+    }
+    if(*setting!=goal)*setting=goal;
+}
+
 static void brain_tick(void)
 {
     LARGE_INTEGER pt; QueryPerformanceCounter(&pt);
     players_refresh();
+    mode_population();
+    rescue_round(now_ms());
     perf_part(0, &pt);
     {   // Soldiers prefer open ground: the wide-open node classes of the road map (drive.inc) cost x0.6 / x0.85 in the
         // planner (the tester's "easy outdoor routes"). nav.c had this since the vehicles work, but it was never switched on.
@@ -2383,6 +2880,9 @@ static void brain_tick(void)
     editor_tick();
     route_test_tick();
     route_points_tick();
+    if(rescue_mode() && g_hostageN && g_nav && !g_navBuilding && g_stairPass && !bankState.stairReady)
+        objective_stairs(g_hostageHome,g_hostageN);
+    rescue_audit_tick();
     reprobe_tick();
     bridge_tick();
     cell_tick();

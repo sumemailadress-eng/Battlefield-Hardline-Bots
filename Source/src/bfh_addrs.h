@@ -8,6 +8,8 @@
 #endif
 
 // ---- PseudoPlayerManager (BF\BF\Server\PseudoPlayer\PseudoPlayerManager.cpp) ----
+#define RVA_PP_SPAWN_COUNT      0x2fb9300 // PseudoPlayer.SpawnCount, int* on the supported Hardline build
+#define RVA_PP_SPAWN_NAME       0x23b06b8
 #define RVA_PPM_UPDATE          0x46ac70  // PseudoPlayerManager::update(this, int, float dt) - every server frame
 #define RVA_PPM_UPDATE_CALL     0x18253b  // the E8 call to it in the server's frame update (rcx = owner+0x98)
 #define RVA_PP_INPUT            0x46d090  // per pseudo-player input update(this, PseudoPlayer*, float dt) - "UpdateInput"

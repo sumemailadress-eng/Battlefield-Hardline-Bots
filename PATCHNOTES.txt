@@ -1,6 +1,14 @@
 ThugBot patch notes
 ===================
 
+All Modes Navigation Update
+---------------------------
+* Bots keep a route search alive as a nearby target moves. They check the new destination for walls and floor changes before using the result.
+* Infantry share routes with live teammates on foot heading to the same floor. Bots check the ground before sidestepping and look for a way around a stalled crowd.
+* Bots check their footing before trying to swim to shore. This improves movement around dry terrain on Border.
+* Rescue and Heist include new stair approaches, door controls and objective routing. The launcher can adjust bot counts as the rotation changes modes.
+* Update the launcher, chat helper, data and both DLLs together. Restart the server through the launcher. Keep your existing local settings and learned routes.
+
 Heist carriers and extractions
 ------------------------------
 * The launcher chat bridge now reads local team scores during Heist. The core matches the pickup award to a live attacker near a table or dropped package. A standalone server without the bridge uses an interaction estimate.

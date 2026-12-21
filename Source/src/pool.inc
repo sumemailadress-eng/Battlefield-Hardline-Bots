@@ -252,7 +252,7 @@ static int pool_pick(const float *pos, float *out, const float *goal)
     for (int k = 0; k < g_exitN; k++) {
         const float *exit=g_exits[k];
         float d=dist2d(pos,exit);
-        if (d>150 || exit[1]>pos[1]+2.0f || exit[1]<pos[1]-1.6f ||
+        if (d>(rescue_mode()?32:150) || exit[1]>pos[1]+2.0f || exit[1]<pos[1]-1.6f ||
             rim_failed_near(exit[0],exit[1],exit[2],2.5f,now)) continue;
         float cost=d+(goal?fminf(32,dist2d(goal,exit)*0.15f):0);
         if (cost<bd) { bd=cost;best=k; }
@@ -280,8 +280,18 @@ static int pool_swimming(const float *pos)
     if (!nav_is_water(g, pos[0], pos[1], pos[2])) return 0;
     int c = nav_cell_index(g, pos[0], pos[2]);
     if (c < 0) return 0;
-    for (int l = 0; l < NAV_LAYERS; l++) { int n = c * NAV_LAYERS + l; if ((g->flags[n] & NAV_WATER) && fabsf(g->height[n] - pos[1]) < 3.0f) return pos[1] < g->height[n] + 0.1f; }
-    return 1;
+    // A water flag can belong to a different surface in a stacked cell,
+    // or to misclassified terrain. Check support on entry and during escape.
+    float floor[3];
+    if(door_floor(pos,pos[1],floor) && fabsf(pos[1]-floor[1])<.18f && !soldier_in_water(pos))return 0;
+    float nearest=3.f,surface=0;
+    for(int l=0;l<NAV_LAYERS;l++){
+        int n=c*NAV_LAYERS+l;
+        float dy=fabsf(g->height[n]-pos[1]);
+        if((g->flags[n]&NAV_WATER) && dy<nearest){nearest=dy;surface=g->height[n];}
+    }
+    if(nearest<3.f)return pos[1]<surface+.1f;
+    return soldier_in_water(pos);
 }
 static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t)
 {
@@ -324,7 +334,9 @@ static int pool_exit(Bot *b, void *soldier, const float *pos, ULONGLONG t)
     }
     static unsigned g_poolOut, g_poolFailed;
     int wetNow = pool_swimming(pos);   // (a shore spot can sit below the swimmer's feet: out = on it, or dry)
-    if (!wetNow && (pos[1]>b->poolRim[1]-0.4f ||
+    float support[3];
+    int ashore=b->poolWet && !wetNow && door_floor(pos,pos[1],support) && fabsf(pos[1]-support[1])<.18f;
+    if (!wetNow && (ashore || pos[1]>b->poolRim[1]-0.4f ||
         (t-b->poolSince>1500 && dist2d(pos,b->poolRim)>50))) {
         if (b->poolWet && pos[1] > b->poolRim[1] - 0.4f && dist2d(pos, b->poolRim) < 3) exits_note(b->poolRim);   // (out where it aimed: a real way out)
         g_poolOut++; static unsigned logged; if (logged++ < 40) H->log("pool: %s got out in %.1f s (%u out, %u failed so far)", (char *)b->player + OFF_PLAYER_NAME, (t - b->poolSince) / 1000.0, g_poolOut, g_poolFailed);

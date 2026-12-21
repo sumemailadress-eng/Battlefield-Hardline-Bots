@@ -7,6 +7,7 @@ typedef struct NavRequest {
     unsigned serial;
     const unsigned char *mask;
     NavRayFn ray;
+    int rescueWalk,team,owner;
     int longLegs, state, phase, maxPts, start, goal, closed, popped;
     int yieldAfter, yielded;
     int rescueAttempts, rescueCursor, prefix, n, partial, routeRestarts, bestNode;
@@ -22,7 +23,53 @@ typedef struct NavRequest {
     char error[128];
 } NavRequest;
 static NavRequest g_requests[NAV_PATH_OWNERS];
+// Short-lived, team-local route costs. A corridor still works when it is
+// the only way through. Carriers take the direct route regardless of traffic.
+static int rescueTeams[NAV_PATH_OWNERS];
+void nav_rescue_role(int owner,int team){
+    if(owner>=0 && owner<NAV_PATH_OWNERS)rescueTeams[owner]=team;
+}
+typedef struct {unsigned serial;int node,owner;double until;} FootTraffic;
+static FootTraffic traffic[2][8192];
+// Penalize the floor cells of this bot's recent loop, even when the
+// waypoint itself is visible. Never cut off a mandatory doorway.
+static FootTraffic loopCells[NAV_PATH_OWNERS][512];
+void nav_walk_loop(int owner,const NavGrid *g,const float *point){
+    if(!g || owner<0 || owner>=NAV_PATH_OWNERS)return;
+    double until=now_ms()+24000;
+    for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
+        float px=point[0]+x*g->cell,pz=point[2]+z*g->cell;
+        int n=nearest_node(g,px,point[1],pz);
+        if(n<0 || fabsf(g->height[n]-point[1])>.85f)continue;
+        float a[3];node_pos(g,n,a);
+        if(hypotf(a[0]-px,a[2]-pz)>g->cell)continue;
+        loopCells[owner][n%512]=(FootTraffic){g->serial,n,owner,until};
+    }
+}
+static float request_foot_cost(const NavRequest *q,int nb){
+    float cost=foot_penalty(q->grid,nb,q->startedAt);
+    if(!q->mask){
+        const FootTraffic *loop=&loopCells[q->owner][nb%512];
+        if(loop->serial==q->serial && loop->node==nb && loop->until>q->startedAt)
+            cost+=q->grid->cell*6.f;
+    }
+    if(q->team){
+        const FootTraffic *f=&traffic[q->team-1][nb%8192];
+        if(f->serial==q->serial && f->node==nb && f->owner!=q->owner && f->until>q->startedAt)
+            cost+=q->grid->cell*1.15f;
+    }
+    return cost;
+}
 static int g_requestOwner=-1, g_activeRequest=-1, g_nextRequest;
+static int recent_walk_loop(const NavGrid *g,int node){
+    if(g_activeRequest<0 || g_activeRequest>=NAV_PATH_OWNERS)return 0;
+    const NavRequest *q=g_requests+g_activeRequest;
+    if(q->mask || q->grid!=g || q->phase!=2)return 0;
+    // Preserve the detour selected by A* when simplifying its waypoints.
+    if(foot_penalty(g,node,q->startedAt)>0)return 1;
+    const FootTraffic *cell=&loopCells[g_activeRequest][node%512];
+    return cell->serial==g->serial && cell->node==node && cell->until>q->startedAt;
+}
 static int g_searchSize, g_searchHeapCap, g_searchHeapN;
 static float *g_searchCost;
 static int *g_searchParent;
@@ -196,6 +243,17 @@ static void request_prepare_output(NavRequest *q)
     if(!q->nodes){request_finish(q,0,"navigation allocation failed");return;}
     int k=q->len;
     for(int c=q->goal;c>=0;c=g_searchParent[c])q->nodes[--k]=c;
+    if(q->team && !q->partial && q->len>12){
+        double until=now_ms()+10000;
+        for(int j=4;j<q->len-4;j++){
+            int node=q->nodes[j];
+            for(int d=-1;d<8;d++){
+                int nb=d<0?node:step_node(q->grid,node,d);
+                if(nb<0 || fabsf(q->grid->height[nb]-q->grid->height[node])>1)continue;
+                traffic[q->team-1][nb%8192]=(FootTraffic){q->serial,nb,q->owner,until};
+            }
+        }
+    }
     q->anchor=-1;q->trial=-1;q->n=0;q->phase=2;
     memcpy(q->fromPos,q->source,12);
     if(isnan(q->fromPos[1]))q->fromPos[1]=q->grid->height[q->start];
@@ -283,7 +341,13 @@ static void request_advance(NavRequest *q,double deadline)
                 static const float kClear[5]={1.6f,1.25f,1.1f,1.0f,1.0f};   /* (x3 next to walls kept bots off narrow bridges and piers - Riptide) */
                 if(clear)mul*=kClear[clear[nb]>4?4:clear[nb]];else if(g->edges[nb]!=0xff)mul*=1.5f;
             }
-            request_relax(g,cur,nb,g_searchCost[cur]+step*mul+(climb>0?climb*2.0f:0),gx,gz,hw);
+            float extra=0;
+            if(!q->mask){
+                float drop=foot_drop_cost(g,cur,nb,climb,q->rescueWalk);
+                if(drop<0)continue;
+                extra=drop+request_foot_cost(q,nb);
+            }
+            request_relax(g,cur,nb,g_searchCost[cur]+step*mul+extra+(climb>0?climb*2.0f:0),gx,gz,hw);
         }
         q->scanNode=-1;
         for(int d=0;d<8 && !q->mask;d+=2){
@@ -292,10 +356,10 @@ static void request_advance(NavRequest *q,double deadline)
             if(nx<0 || nz<0 || nx>=g->w || nz>=g->h)continue;
             int nc=nz*g->w+nx;
             int nl=neighbour_layer(g,c,cur%L,nc,0);
-            if(nl>=0)request_relax(g,cur,nc*L+nl,g_searchCost[cur]+g->cell+FENCE_COST,gx,gz,hw);
+            if(nl>=0)request_relax(g,cur,nc*L+nl,g_searchCost[cur]+g->cell+FENCE_COST+request_foot_cost(q,nc*L+nl),gx,gz,hw);
         }
         for(int k=0;k<g_linkCount && !q->mask;k++)if(g_links[k].g==g && g_links[k].from==cur)
-            request_relax(g,cur,g_links[k].to,g_searchCost[cur]+g_links[k].cost,gx,gz,hw);
+            request_relax(g,cur,g_links[k].to,g_searchCost[cur]+g_links[k].cost+request_foot_cost(q,g_links[k].to),gx,gz,hw);
     }
     if(q->phase==1 && !g_searchHeapN && q->scanNode<0){
         if(q->closed<64 && !q->longLegs && q->rescueAttempts<3 && q->maxPts>1){q->phase=3;return;}
@@ -325,8 +389,20 @@ static void request_advance(NavRequest *q,double deadline)
         while(link<0 && q->trial>q->next){
             if(now_ms()>=deadline)return;
             int j=q->trial--;
-            if(q->anchor>=0 && !straight_walkable(g,q->nodes[q->anchor],q->nodes[j]))continue;
+            // A clear ray above a wall, drop or water does not prove a walkable first leg.
+            if((q->anchor>=0 || !q->mask) &&
+               !straight_walkable(g,q->anchor>=0?q->nodes[q->anchor]:q->start,q->nodes[j]))continue;
             float to[3];node_pos(g,q->nodes[j],to);
+            // Keep the original grid turns on flights and landings. A ray
+            // across a stairwell can clear the rail and miss the steps.
+            if(!q->mask){
+                int grade=0;
+                for(int k=q->anchor+1;k<=j;k++){
+                    float mid[3];node_pos(g,q->nodes[k],mid);
+                    if(fabsf(mid[1]-q->fromPos[1])>1.25f){grade=1;break;}
+                }
+                if(grade)continue;
+            }
             if(q->ray && !nav_segment_clear(q->ray,q->fromPos,to))continue;
             q->next=j;break;
         }
@@ -390,6 +466,17 @@ void nav_process_paths(double maxMs)
     }
 }
 static int same_coordinate(float a,float b) { return (isnan(a)&&isnan(b)) || fabsf(a-b)<0.001f; }
+// Keep the original search anchor. Repeated small updates must never
+// carry a result across a room, a partition or a change of floor.
+static int request_same_goal(const NavRequest *q,float x,float y,float z)
+{
+    const float *a=q->target;
+    if(same_coordinate(x,a[0]) && same_coordinate(y,a[1]) && same_coordinate(z,a[2]))return 1;
+    float dx=x-a[0],dz=z-a[2],b[3]={x,y,z};
+    if(q->mask || !isfinite(y) || !isfinite(a[1]) || fabsf(y-a[1])>.55f || dx*dx+dz*dz>6.25f)return 0;
+    // Only consume a completed path when its last leg still connects.
+    return q->state!=3 || (q->n>0 && nav_direct_route(q->grid,q->ray,a,b));
+}
 int nav_find_path(const NavGrid *g,NavRayFn ray,float sx,float sy,float sz,float tx,float ty,float tz,float *out,int maxPts)
 {
     g_lastPartial=g_lastDeferred=0;
@@ -406,11 +493,13 @@ int nav_find_path(const NavGrid *g,NavRayFn ray,float sx,float sy,float sz,float
     int owner=g_requestOwner;NavRequest *q=&g_requests[owner];
     float dx=sx-q->source[0],dz=sz-q->source[2];
     if(q->state && (q->grid!=g || q->serial!=g->serial || q->mask!=g_pathMask || q->longLegs!=g_longLegs || q->vehicleWidth!=g_vehicleWidth || (q->mask && memcmp(q->vehicleAvoid,g_vehicleAvoid,sizeof g_vehicleAvoid)) ||
-       q->ray!=ray || !same_coordinate(tx,q->target[0]) || !same_coordinate(ty,q->target[1]) ||
-       !same_coordinate(tz,q->target[2]) || dx*dx+dz*dz>(g_pathMask?3600.0f:144.0f) ||   /* Thugbot: 12 m (4 m restarted the search of every bot walking while it waited - long routes never finished) */
+       q->ray!=ray || !request_same_goal(q,tx,ty,tz) || dx*dx+dz*dz>(g_pathMask?3600.0f:144.0f) ||   /* Thugbot: 12 m (4 m restarted the search of every bot walking while it waited - long routes never finished) */
        (!isnan(sy) && !isnan(q->source[1]) && fabsf(sy-q->source[1])>3.0f)))request_clear(owner);
     q->lastUsed=now_ms();
     if(!q->state){
+        q->rescueWalk=!g_pathMask && strstr(g->level,"Hostage")!=NULL;
+        q->team=q->rescueWalk && (rescueTeams[owner]==1 || rescueTeams[owner]==2)?rescueTeams[owner]:0;
+        q->owner=owner;
         q->grid=g;q->serial=g->serial;q->ray=ray;q->mask=g_pathMask;q->longLegs=g_longLegs;q->state=1;
         q->vehicleWidth=g_vehicleWidth;memcpy(q->vehicleAvoid,g_vehicleAvoid,sizeof g_vehicleAvoid);
         q->source[0]=sx;q->source[1]=sy;q->source[2]=sz;q->target[0]=tx;q->target[1]=ty;q->target[2]=tz;

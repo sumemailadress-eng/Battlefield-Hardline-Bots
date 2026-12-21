@@ -63,7 +63,7 @@ static const float *support_position(int i, int team, const float *pos, const fl
         int outer = perimeter && n < 8;
         if (outer)
             r = 14.f + ((i * 7 + n * 5) % 19);
-        float level = outer ? pos[1] : goal[1];
+        float level = goal[1];
         float pt[3], x = goal[0] + r * sinf(angle), z = goal[2] + r * cosf(angle);
         if (!nav_snap(g_nav, x, level, z, pt) || fabsf(pt[1] - level) > 1.35f || dist2d(pt, goal) < 3.5f ||
             dist2d(pt, goal) > (outer ? 34 : 14) || !playarea_inside(pt[0], pt[2], 1) ||
