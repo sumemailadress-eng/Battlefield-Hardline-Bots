@@ -244,7 +244,8 @@ static void veh_lead(void *v, float *q, float dist, float shotSpeed)
     if (k == 16) { k = next++ % 16; memset(&C[k], 0, sizeof C[k]); C[k].v = v; C[k].at = t; memcpy(C[k].p, pp, 12); return; }
     float dt = (t - C[k].at) / 1000.0f;
     if (dt >= 0.15f) {
-        for (int a = 0; a < 3; a++) { float nv = (pp[a] - C[k].p[a]) / dt; C[k].vel[a] = dt < 1.0f ? C[k].vel[a] * 0.5f + nv * 0.5f : 0; C[k].p[a] = pp[a]; }
+        track_vehicle(C[k].vel,C[k].p,pp,dt);
+        memcpy(C[k].p,pp,12);
         C[k].at = t;
     }
     float tf = fminf(dist / shotSpeed, 1.5f);

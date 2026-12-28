@@ -1,0 +1,3 @@
+# Thugbot routes for xp4_cemetery_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 1 450.5 78.0 -36.5 5
+spawn 2 658.7 65.2 -113.6 4

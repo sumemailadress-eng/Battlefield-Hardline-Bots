@@ -1,4 +1,4 @@
-# Thugbot routes for mp_offshore_TurfWarLarge0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+# Thugbot routes for mp_offshore_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
 spawn 1 -550.4 73.7 -321.5 274
 spawn 2 -385.2 72.4 562.5 307
 spawn 1 -531.1 73.8 -290.8 4
@@ -17,7 +17,7 @@ spawn 1 -520.6 74.8 -227.1 4
 spawn 1 -478.6 76.7 187.1 21
 spawn 1 -453.7 74.7 48.2 24
 spawn 2 -455.9 72.3 249.8 17
-spawn 1 -515.5 74.1 240.5 2
+spawn 1 -546.4 75.0 212.7 80
 spawn 1 -459.7 77.8 74.7 1
 spawn 1 -467.6 78.0 158.4 7
 spawn 1 -382.8 71.8 -202.4 4

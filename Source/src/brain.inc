@@ -966,6 +966,7 @@ static int bot_block_towards(float x, float y, float z, float tx, float tz);   /
 static int foot_connector(const float *a, const float *b);
 static void steer_towards(Bot *b, void *soldier, const float *to);
 static int supply_flag_site(const float *pos);
+#include "motion.h"
 #include "combat.inc"
 #include "tdm_hunt.inc"
 #include "objectives.inc"
@@ -1228,7 +1229,7 @@ static void nav_rebuild(void)
 static int floor_continuous(const float *a, const float *b)
 {
     float d = dist2d(a, b);
-    int steps = (int)d + 1;
+    int steps = d<3.f ? (int)(d/.45f)+1 : (int)d+1;
     for (int k = 1; k < steps; k++) {
         float f = (float)k / steps, x = a[0] + (b[0] - a[0]) * f, z = a[2] + (b[2] - a[2]) * f, y = a[1] + (b[1] - a[1]) * f, h[3];
         float up[3] = { x, y + 1.0f, z }, dn[3] = { x, y - 1.2f, z };
@@ -2228,7 +2229,7 @@ static void bot_think(int i)
     int gradeLock=b->wp>=0 && b->wp<b->npts && on_stairs(b,pos);
     // Look ahead: when the point after the next one is in plain view (body-wide, knee and chest), head for it instead -
     // round corners smoothly rather than walking out to each route point and turning there. Every 300 ms.
-    if (!recoveringLoop && !gradeLock && b->npts && b->wp + 1 < b->npts && t >= b->lookAheadAt && dist2d(pos, &b->path[b->wp * 3]) < 6) {
+    if (!recoveringLoop && !gradeLock && !b->doorId && !b->openingUntil && !b->brStage && b->npts && b->wp + 1 < b->npts && t >= b->lookAheadAt && dist2d(pos, &b->path[b->wp * 3]) < 6) {
         b->lookAheadAt = t + (rush?130:300);
         if(rush && !b->doorId && !b->openingUntil && !b->brStage){
             // Cut only clear, continuous stretches on this floor.
@@ -2236,7 +2237,7 @@ static void bot_think(int i)
             if(end>=b->npts)end=b->npts-1;
             for(int k=end;k>b->wp+1;k--){
                 const float *q=b->path+3*k;
-                if(dist2d(pos,q)>16 || fabsf(q[1]-pos[1])>1.2f)continue;
+                if(dist2d(pos,q)>16 || !same_grade(pos,b->path+3*b->wp,k-b->wp+1))continue;
                 if(foot_connector(pos,q) && floor_continuous(pos,q) && nav_segment_clear(ray_cast,pos,q)){
                     b->wp=k-1;break;
                 }
@@ -2244,7 +2245,7 @@ static void bot_think(int i)
         }
         const float *nx = &b->path[(b->wp + 1) * 3];
         const float *corner=&b->path[3*b->wp]; float ahead[3];
-        if ((dist2d(pos,nx)<14 && foot_connector(pos,nx)) ||
+        if ((dist2d(pos,nx)<14 && same_grade(pos,corner,2) && foot_connector(pos,nx)) ||
             (passed_on_grade(pos,corner,nx,1.25f,0.95f,2.5f,0.85f,ahead) && foot_connector(pos,ahead)))
             b->wp++;
     }
@@ -2260,7 +2261,8 @@ static void bot_think(int i)
                 const float *q = &b->path[k * 3]; float d = dist2d(pos, q);
                 if (d < nd - 1.0f && fabsf(q[1] - pos[1]) < 2.2f) { nd = d; nk = k; }
             }
-            if (!recoveringLoop && !gradeLock && nk > b->wp && foot_connector(pos, &b->path[nk * 3])) { b->wp = nk; rejoins++; }
+            if (!recoveringLoop && !gradeLock && !b->doorId && !b->openingUntil && !b->brStage && nk > b->wp &&
+                same_grade(pos,b->path+3*b->wp,nk-b->wp+1) && foot_connector(pos, &b->path[nk * 3])) { b->wp = nk; rejoins++; }
             const float *w = &b->path[b->wp * 3];
             float gap=dist2d(pos,w);
             int stacked=gap<5 && fabsf(pos[1]-w[1])>.70f+.82f*gap && !foot_connector(pos,w);

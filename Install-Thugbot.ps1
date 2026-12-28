@@ -28,6 +28,16 @@ Copy-Item (Join-Path $out 'ThugbotCore.dll') $Server -Force
 $ini = Join-Path $PSScriptRoot 'Thugbot.ini'
 if ((Test-Path $ini) -and -not (Test-Path (Join-Path $Server 'Thugbot.ini'))) { Copy-Item $ini $Server }
 $data = Join-Path $PSScriptRoot 'Data'
+$seeds = @{}
+$manifest = Join-Path $PSScriptRoot 'Data-SHA256.txt'
+if (Test-Path $manifest) {
+    foreach ($entry in [IO.File]::ReadLines($manifest)) {
+        $parts = $entry.Split(' ')
+        if ($parts.Count -eq 3 -and $parts[2] -ne '-' -and $parts[1] -ne $parts[2]) {
+            $seeds[$parts[0]] = $parts
+        }
+    }
+}
 if (Test-Path $data) {
     foreach ($d in Get-ChildItem $data -Directory) {
         $to = Join-Path $Server $d.Name; New-Item -ItemType Directory -Force $to | Out-Null
@@ -37,7 +47,11 @@ if (Test-Path $data) {
             # Older builds could save an empty Downtown lift file when the cab was away.
             $emptyDowntownSeed = $old -and $old.Length -eq 0 -and $d.Name -eq 'Thugbot_learned' -and
                 $fi.Name -in 'mp_downtown.lifts', 'mp_downtown.vroutes'
-            if (-not $old -or $emptyDowntownSeed -or $d.Name -eq 'Thugbot_doors') { Copy-Item -LiteralPath $fi.FullName -Destination $t -Force }
+            # Upgrade only a known stock file, and only from the complete new seed.
+            $seed = $seeds["$($d.Name)/$($fi.Name)"]
+            $refresh = $old -and $seed -and (Get-FileHash -LiteralPath $t).Hash -eq $seed[2] -and
+                (Get-FileHash -LiteralPath $fi.FullName).Hash -eq $seed[1]
+            if ($refresh -or -not $old -or $emptyDowntownSeed -or $d.Name -eq 'Thugbot_doors') { Copy-Item -LiteralPath $fi.FullName -Destination $t -Force }
         }
     }
 }

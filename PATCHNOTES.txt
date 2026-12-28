@@ -1,6 +1,17 @@
 ThugBot patch notes
 ===================
 
+V0.6 - Early Release
+--------------------
+* One complete download with 286 grids, 54 route files, 178 learning files
+  and 28 door files. Includes mode-specific navigation and aim profiles.
+* Infantry check for intervening floor changes before skipping waypoints.
+  Short moves check the floor more often. Door interactions keep their path.
+* Infantry track targets on slopes and shorten bursts at range while moving.
+* Mounted guns lead runners, reject invalid movement and stop firing when
+  they lose the target. Vehicle tracking discards sudden position jumps.
+* Setup refreshes unchanged V0.5 data while keeping local learning.
+
 V0.5 - Early Release
 --------------------
 This single package includes the previous V0.4.3 updates, the launcher and

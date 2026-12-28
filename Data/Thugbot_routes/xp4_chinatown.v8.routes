@@ -1,4 +1,4 @@
-# Thugbot routes for xp4_chinatown_TurfWarLarge0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+# Thugbot routes for xp4_chinatown_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
 spawn 2 -77.4 74.2 -145.2 142
 spawn 1 -80.1 75.7 163.0 77
 spawn 1 -108.1 76.1 65.4 41
@@ -6,7 +6,7 @@ spawn 2 -28.0 74.3 -55.3 36
 spawn 2 -31.9 74.9 -114.9 64
 spawn 1 -55.0 74.3 111.8 22
 spawn 1 -106.9 76.4 128.4 23
-spawn 2 -56.2 77.3 -4.1 45
+spawn 2 -58.5 76.6 10.0 68
 spawn 2 -7.6 74.3 -10.5 5
 spawn 2 3.2 74.2 42.3 1
 spawn 2 -129.0 75.3 -44.2 38
@@ -18,7 +18,7 @@ spawn 1 -119.4 75.5 -41.7 25
 spawn 1 36.2 74.1 108.5 8
 spawn 1 -46.0 75.4 54.5 38
 spawn 1 5.2 75.0 2.7 21
-spawn 1 -54.0 75.1 -60.9 17
+spawn 1 -72.2 75.3 -69.3 39
 spawn 1 -7.4 75.2 -53.3 13
 spawn 2 -100.7 75.9 86.5 1
 spawn 1 47.4 79.3 -5.8 4

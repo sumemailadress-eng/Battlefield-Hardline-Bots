@@ -1,6 +1,6 @@
-# Thugbot routes for xp2_museum02_TurfWarLarge0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+# Thugbot routes for xp2_museum02_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
 spawn 1 -28.8 75.0 -153.2 545
-spawn 2 -35.1 75.0 153.3 621
+spawn 2 -33.8 75.0 151.5 624
 spawn 2 11.5 72.1 96.1 271
 spawn 1 -21.0 70.8 -22.2 218
 spawn 1 -59.0 72.9 -99.1 248
@@ -12,7 +12,7 @@ spawn 1 20.3 72.8 -94.1 527
 spawn 1 -79.0 75.1 45.4 2
 spawn 2 -32.5 71.1 15.3 233
 spawn 1 6.0 70.5 -59.4 58
-spawn 1 45.6 68.2 -16.0 46
+spawn 1 45.3 68.2 -16.3 47
 spawn 1 -66.1 74.0 -47.7 65
 spawn 1 -28.4 73.0 80.2 13
 spawn 1 7.3 71.9 5.5 7

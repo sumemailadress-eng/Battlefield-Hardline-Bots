@@ -108,7 +108,7 @@ static void settings_load(void)
     g_spawnSeatPctIni = GetPrivateProfileIntA("Thugbot", "SpawnInVehiclePercent", 0, path);
     GetPrivateProfileStringA("Thugbot", "MgDamageScale", "2", v, sizeof v, path); g_mgScale = fmaxf(0, fminf(10, (float)atof(v)));
     g_vehDmgHumansPct = GetPrivateProfileIntA("Thugbot", "VehicleDamageToHumans", 100, path); if (g_vehDmgHumansPct < 0) g_vehDmgHumansPct = 0; if (g_vehDmgHumansPct > 400) g_vehDmgHumansPct = 400;
-    H->log("settings: ThugBot 0.5, bot vehicle guns x%.2f, damage from bots' vehicles to people %d%%, aim learning %s (max skill %.2f), heli port %s, heli mode %d", g_mgScale, g_vehDmgHumansPct, g_aimLearn ? "on" : "off", g_aimLearnMax, THUGBOT_HELI_PORT ? "built in" : "off by default", g_heliMode);
+    H->log("settings: ThugBot 0.6, bot vehicle guns x%.2f, damage from bots' vehicles to people %d%%, aim learning %s (max skill %.2f), heli port %s, heli mode %d", g_mgScale, g_vehDmgHumansPct, g_aimLearn ? "on" : "off", g_aimLearnMax, THUGBOT_HELI_PORT ? "built in" : "off by default", g_heliMode);
     P = &kProfiles[g_set.difficulty];
     H->log("settings: %s - difficulty %s, aggression %d, defend share %.2f, combat %s, peek %s, vehicles %s, supplies %s", path, kProfileNames[g_set.difficulty],
            g_set.aggression, g_set.defendShare, g_set.combat ? "on" : "off (simple)", g_set.peek ? "on" : "off", g_set.vehicles ? "on" : "off", g_set.supplies ? "on" : "off");
@@ -692,7 +692,9 @@ static void aim_at(Bot *b, Fight *f, void *soldier, void *enemySoldier, float d,
     const float *p = soldier_pos(soldier), *q = soldier_pos(enemySoldier);
     const float *v = (const float *)((char *)enemySoldier + OFF_SOLDIER_VELOCITY);
     AimLearn *sal = al_soldier(); const AimBand *sb = sal ? &sal->b[al_band(d)] : NULL;
-    float lead = (d / 600.0f + 0.08f) * (sb ? sb->v[0] : 1), aim[3] = { q[0] + v[0] * lead, q[1] + (f && f->aimH > 0 ? f->aimH : 1.15f) + (sb ? sb->v[1] : 0), q[2] + v[2] * lead };
+    float scale=sb?sb->v[0]:1.f;
+    float aim[3]={q[0],q[1]+(f && f->aimH>0?f->aimH:1.15f)+(sb?sb->v[1]:0),q[2]};
+    lead_runner(aim,v,d/600.f*scale,.08f*scale);
     float eye[3] = { p[0], p[1] + 1.6f, p[2] };
     float want = atan2f(aim[0] - eye[0], aim[2] - eye[2]) + (sb ? sb->v[2] : 0), err = wrap_pi(want - soldier_yaw(soldier));
     b->turn = turn_input(soldier_yaw(soldier), want, P->turnGain);
@@ -721,7 +723,7 @@ static void fire_control(Bot *b, Fight *f, float d, float yawErr, float pitchErr
     if (fabsf(yawErr) * fmaxf(d, 1) > margin * yawK || fabsf(pitchErr) * fmaxf(d, 1) > margin * pitchK) { f->burstEnd = 0; return; }
     if (t < f->pauseEnd) return;
     { AimLearn *sal = al_soldier(); if (!f->burstEnd) f->burstMul = sal ? sal->b[al_band(d)].v[3] : 1; }
-    if (!f->burstEnd) { if (f->supplyBursts < 1000) f->supplyBursts++; f->burstEnd = t + (ULONGLONG)(P->burstMs * f->burstMul * (d > 60 ? 0.5f : 1.0f)); g_cStats[0]++; }
+    if (!f->burstEnd) { if (f->supplyBursts < 1000) f->supplyBursts++; f->burstEnd = t + (ULONGLONG)(P->burstMs * f->burstMul * burst_scale(d,b->strafe)); g_cStats[0]++; }
     if (t < f->burstEnd) {
         // Release every 4th frame in a burst: semi-automatic guns fire on each press, automatic ones barely notice.
         if ((H->frame & 3) != 3) { b->buttons |= BTN_FIRE; f->lastFireAt = t; g_fireFrames++; }
@@ -1256,7 +1258,7 @@ static void combat_tick_inner(int i, Bot *b, void *soldier, int team)
         b->buttons |= BTN_ZOOM; b->buttons &= ~BTN_SPRINT;
         if (d > P->advanceStop) { b->fwd *= 0.85f; if (!(justHit || t - f->hurtAt < 2500)) b->strafe *= 0.85f; }   // (0.7 until 2026-10-26: with 0.75 above, bots fighting crawled along their routes at half speed)
     }
-    fire_control(b, f, d, ye, pe, 0);
+    if(!ducking)fire_control(b, f, d, ye, pe, 0);
     if (ducking) b->buttons &= ~(BTN_FIRE | BTN_ZOOM);   // (down behind the cover: not shooting into it)
     grenade_consider(i, b, f, soldier, team, 1);
     launcher_consider(i, b, f, soldier, team, 1);

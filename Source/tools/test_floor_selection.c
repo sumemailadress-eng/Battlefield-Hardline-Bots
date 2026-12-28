@@ -3,6 +3,25 @@
 // Then run test_floor_selection.exe. This includes the real private planner helpers.
 #include "nav.c"
 #include <assert.h>
+#include "motion.h"
+static void test_motion(void)
+{
+ float a[3]={0},v[3]={6,2,-3},zero[3]={0};
+ lead_runner(a,v,180.f/900,0);
+ assert(fabsf(a[0]-1.2f)<.001f && fabsf(a[1]-.4f)<.001f && fabsf(a[2]+.6f)<.001f);
+ v[0]=NAN;lead_runner(a,v,.2f,.08f);
+ assert(isfinite(a[0]) && fabsf(a[2]+.6f)<.001f);
+ float climb[3]={0,8,0};
+ lead_runner(zero,climb,.3f,.08f);assert(zero[1]==.65f);
+ float start[3]={0},end[3]={4,0,0},vel[3]={0};
+ track_vehicle(vel,start,end,.2f);assert(vel[0]==10);
+ end[0]=50;track_vehicle(vel,start,end,.2f);assert(vel[0]==0);
+ assert(burst_scale(10,1)==1 && burst_scale(90,1)<burst_scale(90,0));
+ float stairs[]={0,1,1,0,3,2,0,0,3};
+ assert(!same_grade(start,stairs,3));
+ stairs[4]=.8f;assert(same_grade(start,stairs,3));
+ puts("Motion, burst timing and target tracking tests passed");
+}
 static int obstruction;
 static int test_stairs(const float *a,const float *b,float *hit,float *normal){
  if(a[0]!=b[0])return obstruction==2 && a[2]>.2f;
@@ -11,6 +30,7 @@ static int test_stairs(const float *a,const float *b,float *hit,float *normal){
  return hit[1]>=b[1] && hit[1]<=a[1];
 }
 int main(void){
+ test_motion();
  float low[]={0,0,0},high[]={2,1.8f,0},stacked[]={0,4,0};
  assert(nav_stair_clear(test_stairs,low,high));
  assert(nav_stair_clear(test_stairs,high,low));

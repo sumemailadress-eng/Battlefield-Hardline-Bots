@@ -184,11 +184,10 @@ static int gun_trigger(Gunner *g, int i, ULONGLONG t, float errY, float errP, fl
     g->trigSeen = t;
     return gun_burst(g, i, t);
 }
-static int gun_trigger_lost(Gunner *g, int i, ULONGLONG t)   // no target this frame
+static void gun_trigger_lost(Gunner *g,Bot *b)
 {
-    if (g->trigOn && t - g->trigSeen < 500) return gun_burst(g, i, t);
-    g->trigOn = 0; g->pressed = 0;
-    return 0;
+    g->trigOn=0;g->pressed=0;g->fireSince=0;
+    b->buttons&=~BTN_FIRE;
 }
 static void gun_stats(int i, ULONGLONG t)
 {
@@ -401,7 +400,7 @@ static int gunner_think(int i, Bot *b, void *v, int seat, int team)
             best0 = d + heavy0; memcpy(aim0, q, 12); found0 = 1; g->scanAir = ev && name_is_air(vehicle_name(ev)); if (g->scanAir) veh_lead(ev, aim0, d, 900);
         }
         g->scanFound = found0; if (found0) memcpy(g->scanAim, aim0, 12); if (g->scanAir) g->scanAt = t + 120; } else { found0 = g->scanFound; if (found0) memcpy(aim0, g->scanAim, 12); }
-        if (!found0) { g_gunNoTarget++; if (gun_trigger_lost(g, i, t)) { g_gunFiring++; b->buttons |= BTN_FIRE; } return 1; }
+        if (!found0) { g_gunNoTarget++; gun_trigger_lost(g,b); return 1; }
         float err0 = wrap_pi(atan2f(aim0[0] - eye0[0], aim0[2] - eye0[2]) - g->estYaw);
         float u = fmaxf(-1, fminf(1, -err0 * 2));
         b->turn = u; g->estYaw = wrap_pi(g->estYaw - u * 2.0f * dt);
@@ -466,25 +465,33 @@ static int gunner_think(int i, Bot *b, void *v, int seat, int team)
         best = d + heavy; memcpy(aim, q, 12); found = 1; g->scanPl = pl; g->scanAir = ev && name_is_air(vehicle_name(ev)); if (g->scanAir) veh_lead(ev, aim, d, 900);
     }
     g->scanFound = found; if (found) memcpy(g->scanAim, aim, 12); if (g->scanAir) g->scanAt = t + 120; } else { found = g->scanFound; if (found) memcpy(aim, g->scanAim, 12); }
-    if (!found) { g->fireSince = 0; g_gunNoTarget++; if (gun_trigger_lost(g, i, t)) { g_gunFiring++; b->buttons |= BTN_FIRE; } return 1; }
+    if (!found) { g->fireSince = 0; g_gunNoTarget++; gun_trigger_lost(g,b); return 1; }
     AimLearn *al = al_seat(v, seat); int alBand = al_band(dist2d(aim, eye));
     float alLead = al && g_aimLearn ? al->b[alBand].v[0] : 1, alUp = al && g_aimLearn ? al->b[alBand].v[1] : 0, alYaw = al && g_aimLearn ? al->b[alBand].v[2] : 0;   // (learned trims only with AimLearn=1)
     if (g->scanPl) {   // (the tester 2026-11-07: "the MGs shoot but aren't hitting") the sight line is checked 4 times a second, but where the target is: every frame, led by the shot's flight time, with this vehicle's own movement taken off
         int there = 0; for (int j = 0; j < g_playerCount && !there; j++) there = g_players[j] == g->scanPl;
-        void *ev2 = there ? player_vehicle(g->scanPl, NULL) : NULL; const float *q2 = NULL; float dy2 = 1.1f;
-        if (ev2) { q2 = veh_pos(ev2); dy2 = 1.0f; } else if (there) { void *s2 = bot_soldier(g->scanPl); if (s2) q2 = soldier_pos(s2); }
+        int activeTeam=there?FIELD(g->scanPl,OFF_PLAYER_TEAM,int):0;
+        there=activeTeam && activeTeam!=team;
+        void *ev2 = there ? player_vehicle(g->scanPl, NULL) : NULL;
+        void *s2=NULL; const float *q2 = NULL; float dy2 = 1.1f;
+        if (ev2) { q2 = veh_pos(ev2); dy2 = 1.0f; } else if (there) { s2 = bot_soldier(g->scanPl); if (s2) q2 = soldier_pos(s2); }
+        if(!q2){
+            g->scanFound=0;g->scanPl=NULL;g->scanAt=0;gun_trigger_lost(g,b);
+            return 1;
+        }
         if (q2) {
             aim[0] = q2[0]; aim[1] = q2[1] + dy2; aim[2] = q2[2];
             float dl = sqrtf((aim[0] - eye[0]) * (aim[0] - eye[0]) + (aim[1] - eye[1]) * (aim[1] - eye[1]) + (aim[2] - eye[2]) * (aim[2] - eye[2]));
             float shot = 900.0f / fmaxf(0.3f, alLead);
             if (ev2) veh_lead(ev2, aim, dl, shot);
+            else lead_runner(aim,(const float *)((char *)s2+OFF_SOLDIER_VELOCITY),dl/shot,0);
             { float self[3] = { 0, 0, 0 }; veh_lead(v, self, dl, shot); aim[0] -= self[0]; aim[1] -= self[1]; aim[2] -= self[2]; }
             aim[1] += alUp;
             { float tf = dl / fmaxf(300.0f, shot); aim[1] += 0.5f * 9.8f * tf * tf; }   // (drop over the flight)
         }
     }
     float want = atan2f(aim[0] - eye[0], aim[2] - eye[2]), have = atan2f(fx, fz), err = wrap_pi(want - have + alYaw);
-    if (al && !arcRetry && arc_blocked(al, want - bodyY)) { g->scanAt = 0; g->scanFound = 0; g_gunNoTarget++; if (gun_trigger_lost(g, i, t)) { g_gunFiring++; b->buttons |= BTN_FIRE; } return 1; }   // (it left the arc: the next one)
+    if (al && !arcRetry && arc_blocked(al, want - bodyY)) { g->scanAt = 0; g->scanFound = 0; g_gunNoTarget++; gun_trigger_lost(g,b); return 1; }   // (it left the arc: the next one)
     float wantP = atan2f(aim[1] - eye[1], dist2d(aim, eye)), haveP = asinf(fmaxf(-1, fminf(1, fy))), perr;
     if (g->pitchBlind) {
         float dtp = (t - g->pitchAt) / 1000.0f; if (dtp > 0.2f) dtp = 0.2f; g->pitchAt = t;
@@ -622,18 +629,19 @@ static int pax_think(int i, Bot *b, void *soldier, void *v, int team)
     }
     if (g->scanPl) {
         int there = 0; for (int j = 0; j < g_playerCount && !there; j++) there = g_players[j] == g->scanPl;
+        if(there){int pt=FIELD(g->scanPl,OFF_PLAYER_TEAM,int);there=pt && pt!=team;}
         void *ev = there ? player_vehicle(g->scanPl, NULL) : NULL; const float *q2 = NULL; float dy2 = 1.15f; void *es = NULL;
         if (ev) { q2 = veh_pos(ev); dy2 = 1.0f; } else if (there && (es = bot_soldier(g->scanPl))) q2 = soldier_pos(es);
         if (q2) {
             aim[0] = q2[0]; aim[1] = q2[1] + dy2; aim[2] = q2[2]; found = 1;
             float d0 = sqrtf((aim[0] - eye[0]) * (aim[0] - eye[0]) + (aim[1] - eye[1]) * (aim[1] - eye[1]) + (aim[2] - eye[2]) * (aim[2] - eye[2]));
             if (ev) veh_lead(ev, aim, d0, 600);
-            else { const float *ve = (const float *)((char *)es + OFF_SOLDIER_VELOCITY); float tf = d0 / 600.0f + 0.08f; aim[0] += ve[0] * tf; aim[1] += ve[1] * tf; aim[2] += ve[2] * tf; }
+            else lead_runner(aim,(const float *)((char *)es+OFF_SOLDIER_VELOCITY),d0/600.f,.08f);
             { float self[3] = { 0, 0, 0 }; veh_lead(v, self, d0, 600); aim[0] -= self[0]; aim[1] -= self[1]; aim[2] -= self[2]; }
             float wob = (4 - g_set.difficulty) * 0.4f; aim[0] += wob * sinf(t / 700.0f); aim[2] += wob * cosf(t / 900.0f);   // (the lower difficulties miss more)
         }
     }
-    if (!found) { g->scanPl = NULL; b->turn = 0; b->pitch = 0; return 1; }
+    if (!found) { gun_trigger_lost(g,b); g->scanPl = NULL; b->turn = 0; b->pitch = 0; return 1; }
     float d = fmaxf(1, dist2d(aim, eye)), want = atan2f(aim[0] - eye[0], aim[2] - eye[2]);
     float have = g->yawM == PAX_ROW ? pax_row(soldier) : wrap_pi(pax_field(soldier) + (g->flip ? 0 : bodyY));
     float err = wrap_pi(want - have);
