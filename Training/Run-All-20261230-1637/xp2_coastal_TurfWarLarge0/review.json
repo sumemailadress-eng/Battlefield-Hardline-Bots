@@ -1,0 +1,24 @@
+{
+  "level": "xp2_coastal_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 627,
+    "windows": 2644,
+    "failures": 110,
+    "rate": 0.0416036308623298,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 751,
+    "windows": 2830,
+    "failures": 138,
+    "rate": 0.04876325088339223,
+    "coverage": 1
+  },
+  "original": "30FA0D6045FF1E7459E25195C01F97BBAC05E50F37B434D110A00FE3608DD2FA",
+  "candidate": "734A6FB27C5C7887E97A4E8D46A3DCDE82B2117D79FBE3781B1B59D2DC552315"
+}

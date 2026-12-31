@@ -1,0 +1,24 @@
+{
+  "level": "mp_bloodout_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 697,
+    "windows": 3059,
+    "failures": 144,
+    "rate": 0.04707420725727362,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 586,
+    "windows": 2799,
+    "failures": 158,
+    "rate": 0.056448731689889245,
+    "coverage": 1
+  },
+  "original": "4D6EE9FBF3F1E44F2C668478405374B75FEC34721714D241C0DFFB61BB4AD93A",
+  "candidate": "1378FC1A9F8250EF772B98569EFCCE019646C18AE915531CB3E0F3B8E35FAEA8"
+}

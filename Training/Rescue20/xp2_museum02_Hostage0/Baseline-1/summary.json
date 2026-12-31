@@ -1,0 +1,20 @@
+{
+  "map": "xp2_museum02",
+  "mode": "Hostage0",
+  "slot": 14,
+  "phase": "Baseline",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 6,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "checks": 0,
+      "samples": 205,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 99
+    }
+  }
+}

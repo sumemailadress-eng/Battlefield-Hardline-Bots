@@ -1,0 +1,24 @@
+{
+  "level": "xp2_precinct7_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 637,
+    "windows": 3104,
+    "failures": 232,
+    "rate": 0.07474226804123711,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 745,
+    "windows": 3111,
+    "failures": 230,
+    "rate": 0.0739312118289939,
+    "coverage": 1
+  },
+  "original": "E588D041B39FB1651CFBC4C039F9BF018F75B2547952155885FDA0B822065EDD",
+  "candidate": "60119FFBCEF5F3F8C067B51B5055BC9E047AFAFF5CF6506132D4F7E4DC37B7A1"
+}

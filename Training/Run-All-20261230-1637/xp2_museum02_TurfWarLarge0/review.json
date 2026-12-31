@@ -1,0 +1,24 @@
+{
+  "level": "xp2_museum02_TurfWarLarge0",
+  "decision": "Review improvement",
+  "baseline": {
+    "passes": 5,
+    "seconds": 1503,
+    "frames": 1160,
+    "windows": 5945,
+    "failures": 261,
+    "rate": 0.04390243902439024,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 5,
+    "seconds": 1501,
+    "frames": 1234,
+    "windows": 5902,
+    "failures": 186,
+    "rate": 0.03151474076584209,
+    "coverage": 1
+  },
+  "original": "061867DFCD7DF924513E72B66371721334F3CFD25C091A94196EF8E3FF66BD6C",
+  "candidate": "25BACA861D0FF20DC1DE5A4D059A60A7B1BC834C1DE12A34F76ED69F2C7A4389"
+}

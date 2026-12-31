@@ -1,0 +1,24 @@
+{
+  "level": "xp1_mallcops_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 691,
+    "windows": 3845,
+    "failures": 125,
+    "rate": 0.032509752925877766,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 592,
+    "windows": 3503,
+    "failures": 79,
+    "rate": 0.022552098201541537,
+    "coverage": 1
+  },
+  "original": "B2A6876D4ED21851ED035E16DE80001296D0043567EE3A07B26A9EA95732F37E",
+  "candidate": "3EB4A0BB786D69E2C00374A00796CD8121CC987D6CE818B6AC6B812780B98A51"
+}

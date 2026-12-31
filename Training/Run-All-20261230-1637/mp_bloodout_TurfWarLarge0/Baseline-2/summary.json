@@ -1,0 +1,23 @@
+{
+  "cells": 201,
+  "team1": 6045,
+  "team2": 6083,
+  "map": "mp_bloodout",
+  "mode": "TurfWarLarge0",
+  "slot": 2,
+  "phase": "Baseline",
+  "rep": 2,
+  "bots": 63,
+  "frames": 234,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "stalls": 26,
+      "samples": 12128,
+      "moving": 9082,
+      "checks": 1061,
+      "loops": 30
+    }
+  }
+}

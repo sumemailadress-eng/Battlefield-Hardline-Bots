@@ -1,0 +1,128 @@
+{
+  "cells": 981,
+  "team1": 6084,
+  "team2": 5711,
+  "map": "xp25_sawmill",
+  "mode": "TurfWarLarge0",
+  "slot": 12,
+  "phase": "Baseline",
+  "rep": 1,
+  "bots": 63,
+  "frames": 205,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "CAT_CR": {
+      "samples": 17,
+      "loops": 0,
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0
+    },
+    "MSP_LE": {
+      "samples": 14,
+      "loops": 0,
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0
+    },
+    "CAT_LE": {
+      "samples": 4,
+      "loops": 0,
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0
+    },
+    "PICKUP_TRUCK_LE": {
+      "samples": 236,
+      "loops": 0,
+      "moving": 202,
+      "stalls": 0,
+      "checks": 9
+    },
+    "PICKUP_TRUCK_CR": {
+      "samples": 405,
+      "loops": 1,
+      "moving": 177,
+      "stalls": 0,
+      "checks": 8
+    },
+    "SUV_LE": {
+      "samples": 580,
+      "loops": 0,
+      "moving": 292,
+      "stalls": 2,
+      "checks": 12
+    },
+    "ATTACK_HELI_CR": {
+      "samples": 80,
+      "loops": 0,
+      "moving": 67,
+      "stalls": 0,
+      "checks": 0
+    },
+    "MSP_CR": {
+      "samples": 19,
+      "loops": 0,
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "samples": 405,
+      "loops": 1,
+      "moving": 335,
+      "stalls": 0,
+      "checks": 24
+    },
+    "UTILITY_VAN": {
+      "samples": 575,
+      "loops": 0,
+      "moving": 339,
+      "stalls": 0,
+      "checks": 16
+    },
+    "SEDAN_LE": {
+      "samples": 319,
+      "loops": 0,
+      "moving": 93,
+      "stalls": 0,
+      "checks": 4
+    },
+    "SEDAN_CR": {
+      "samples": 314,
+      "loops": 0,
+      "moving": 41,
+      "stalls": 2,
+      "checks": 7
+    },
+    "ATTACK_HELI_LE": {
+      "samples": 29,
+      "loops": 0,
+      "moving": 27,
+      "stalls": 0,
+      "checks": 0
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "samples": 248,
+      "loops": 0,
+      "moving": 184,
+      "stalls": 2,
+      "checks": 13
+    },
+    "SUV_CR": {
+      "samples": 461,
+      "loops": 0,
+      "moving": 355,
+      "stalls": 0,
+      "checks": 14
+    },
+    "Infantry": {
+      "samples": 8089,
+      "loops": 9,
+      "moving": 6066,
+      "stalls": 16,
+      "checks": 751
+    }
+  }
+}

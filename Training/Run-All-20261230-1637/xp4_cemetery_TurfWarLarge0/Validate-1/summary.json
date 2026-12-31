@@ -1,0 +1,128 @@
+{
+  "cells": 923,
+  "team1": 4969,
+  "team2": 4844,
+  "map": "xp4_cemetery",
+  "mode": "TurfWarLarge0",
+  "slot": 1,
+  "phase": "Validate",
+  "rep": 1,
+  "bots": 63,
+  "frames": 163,
+  "moved": 63,
+  "seconds": 301,
+  "classes": {
+    "Infantry": {
+      "checks": 537,
+      "samples": 5668,
+      "loops": 7,
+      "stalls": 17,
+      "moving": 3935
+    },
+    "SEDAN_LE": {
+      "checks": 5,
+      "samples": 386,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 152
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "samples": 4,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 0
+    },
+    "SCOUT_HELI_CR": {
+      "checks": 0,
+      "samples": 183,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 178
+    },
+    "COUPE_CR": {
+      "checks": 6,
+      "samples": 323,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 138
+    },
+    "SCOUT_HELI_LE": {
+      "checks": 0,
+      "samples": 71,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 70
+    },
+    "HEARSE": {
+      "checks": 8,
+      "samples": 244,
+      "loops": 0,
+      "stalls": 1,
+      "moving": 81
+    },
+    "PICKUP_TRUCK_CR": {
+      "checks": 17,
+      "samples": 929,
+      "loops": 0,
+      "stalls": 2,
+      "moving": 381
+    },
+    "MSP_CR": {
+      "checks": 0,
+      "samples": 7,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "checks": 2,
+      "samples": 40,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 27
+    },
+    "SUV_LE": {
+      "checks": 6,
+      "samples": 128,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 56
+    },
+    "SUV_CR": {
+      "checks": 15,
+      "samples": 538,
+      "loops": 0,
+      "stalls": 6,
+      "moving": 243
+    },
+    "COUPE_LE": {
+      "checks": 10,
+      "samples": 244,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 138
+    },
+    "PICKUP_TRUCK_LE": {
+      "checks": 18,
+      "samples": 643,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 362
+    },
+    "SEDAN_CR": {
+      "checks": 6,
+      "samples": 303,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 96
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "checks": 5,
+      "samples": 102,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 88
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "level": "xp3_highway_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "29AC1FB9FB5362CDBFDC11554A50C3C53F896B72B99150408B67A281A48656AA",
+  "candidate": "695F28E2C2E91E98D0BAB0C47CBC9CF172C69DB8B8467CCD9225D0438CBB557E"
+}

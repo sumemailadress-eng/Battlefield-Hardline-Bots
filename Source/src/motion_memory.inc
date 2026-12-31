@@ -23,8 +23,15 @@ static int motion_record(MotionMemory *memory, const float *pos, ULONGLONG now, 
         if (radius > (foot ? 7 : 19) || fabsf(pos[1] - sample[1]) > (foot ? 1.15f : 2.75f)) break;
         travel += step;
         previous = sample;
-        if (age >= (foot ? 7u : 9u) && radius < 0.8f && travel < 2.1f) result = MOTION_STILL;
-        if (age >= (foot ? 9u : 13u) && travel >= (foot ? 9 : 15) &&
+        // Detect a sustained push against a wall even if animations
+        // move the character back and forth by a few centimetres.
+        if (age >= (foot ? 4u : 6u) && radius < (foot ? .85f : 1.25f) &&
+            travel < (foot ? 2.6f : 3.5f)) result = MOTION_STILL;
+        // Reversing over the same short patch produces little net yaw.
+        // Recognize the return before another steering cycle begins.
+        if (!foot && age>=6 && travel>12 && radius>=5 && net<3.5f &&
+            fabsf(pos[1]-sample[1])<1.1f) result=MOTION_LOOP;
+        if (age >= (foot ? 6u : 9u) && travel >= (foot ? 8 : 15) &&
             net < (foot ? 2.8f : 7.0f) && net < travel * 0.30f) result = MOTION_LOOP;
         if (result) break;
     }
@@ -33,7 +40,7 @@ static int motion_record(MotionMemory *memory, const float *pos, ULONGLONG now, 
     if (memory->count < MOTION_SAMPLES) memory->count++;
     if (result) {
         memory->count = 0;
-        memory->cooldown = now + (foot ? 9000 : 16000);
+        memory->cooldown = now + (foot ? 4500 : 9000);
     }
     return result;
 }

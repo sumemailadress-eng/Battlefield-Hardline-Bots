@@ -1,0 +1,20 @@
+{
+  "map": "mp_bloodout",
+  "mode": "TurfWarLarge0",
+  "slot": 5,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 54,
+  "moved": 63,
+  "seconds": 81,
+  "classes": {
+    "Infantry": {
+      "moving": 2422,
+      "loops": 4,
+      "samples": 3186,
+      "checks": 171,
+      "stalls": 0
+    }
+  }
+}

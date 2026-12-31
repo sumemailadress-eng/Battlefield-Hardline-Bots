@@ -1,0 +1,24 @@
+{
+  "level": "xp2_precinct7_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "E588D041B39FB1651CFBC4C039F9BF018F75B2547952155885FDA0B822065EDD",
+  "candidate": "6A531D816AB2A6CC881180337275014A798C641C7472ED2058345F0D1E97E19C"
+}

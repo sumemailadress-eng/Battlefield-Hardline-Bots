@@ -1,0 +1,20 @@
+{
+  "map": "mp_bank",
+  "mode": "TurfWarLarge0",
+  "slot": 1,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 53,
+  "moved": 63,
+  "seconds": 80,
+  "classes": {
+    "Infantry": {
+      "stalls": 1,
+      "loops": 6,
+      "samples": 2934,
+      "moving": 2483,
+      "checks": 335
+    }
+  }
+}

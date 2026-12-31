@@ -1,0 +1,24 @@
+{
+  "level": "xp3_highway_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 593,
+    "windows": 2765,
+    "failures": 97,
+    "rate": 0.03508137432188065,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 781,
+    "windows": 2760,
+    "failures": 100,
+    "rate": 0.036231884057971016,
+    "coverage": 1
+  },
+  "original": "29AC1FB9FB5362CDBFDC11554A50C3C53F896B72B99150408B67A281A48656AA",
+  "candidate": "54533F5B0A153481918510D113D4E9A68EE3803923314462BB36E38EA5AD75D4"
+}

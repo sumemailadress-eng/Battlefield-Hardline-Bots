@@ -1,0 +1,23 @@
+{
+  "cells": 333,
+  "team1": 6785,
+  "team2": 6473,
+  "map": "xp4_alcatraz",
+  "mode": "TurfWarLarge0",
+  "slot": 1,
+  "phase": "Validate",
+  "rep": 3,
+  "bots": 63,
+  "frames": 225,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "samples": 13258,
+      "loops": 53,
+      "moving": 9973,
+      "stalls": 4,
+      "checks": 1216
+    }
+  }
+}

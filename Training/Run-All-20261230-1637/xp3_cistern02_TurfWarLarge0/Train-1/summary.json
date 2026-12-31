@@ -1,0 +1,23 @@
+{
+  "cells": 315,
+  "team1": 8035,
+  "team2": 7862,
+  "map": "xp3_cistern02",
+  "mode": "TurfWarLarge0",
+  "slot": 7,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 258,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "loops": 78,
+      "checks": 1190,
+      "stalls": 9,
+      "samples": 15897,
+      "moving": 10975
+    }
+  }
+}

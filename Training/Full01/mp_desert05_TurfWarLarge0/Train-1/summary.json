@@ -1,0 +1,104 @@
+{
+  "map": "mp_desert05",
+  "mode": "TurfWarLarge0",
+  "slot": 3,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 93,
+  "moved": 63,
+  "seconds": 100,
+  "classes": {
+    "COUPE_CR": {
+      "stalls": 0,
+      "checks": 8,
+      "samples": 177,
+      "moving": 164,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_CR": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 476,
+      "moving": 470,
+      "loops": 0
+    },
+    "SUV_CR": {
+      "stalls": 0,
+      "checks": 8,
+      "samples": 361,
+      "moving": 324,
+      "loops": 0
+    },
+    "Infantry": {
+      "stalls": 3,
+      "checks": 313,
+      "samples": 3435,
+      "moving": 2658,
+      "loops": 2
+    },
+    "SUV_LE": {
+      "stalls": 0,
+      "checks": 9,
+      "samples": 364,
+      "moving": 338,
+      "loops": 0
+    },
+    "MSP_CR": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 2,
+      "moving": 0,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_LE": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 78,
+      "moving": 74,
+      "loops": 0
+    },
+    "COUPE_LE": {
+      "stalls": 0,
+      "checks": 4,
+      "samples": 103,
+      "moving": 79,
+      "loops": 0
+    },
+    "ATTACK_HELI_LE": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 83,
+      "moving": 73,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "stalls": 0,
+      "checks": 11,
+      "samples": 128,
+      "moving": 113,
+      "loops": 0
+    },
+    "ATTACK_HELI_CR": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 186,
+      "moving": 184,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "stalls": 0,
+      "checks": 17,
+      "samples": 372,
+      "moving": 352,
+      "loops": 0
+    },
+    "MSP_LE": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 9,
+      "moving": 0,
+      "loops": 0
+    }
+  }
+}

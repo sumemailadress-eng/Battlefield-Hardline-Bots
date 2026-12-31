@@ -1,0 +1,20 @@
+{
+  "map": "mp_bank",
+  "mode": "Hostage0",
+  "slot": 1,
+  "phase": "Baseline",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "loops": 0,
+      "checks": 5,
+      "samples": 205,
+      "moving": 130,
+      "stalls": 0
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "map": "xp4_chinatown",
+  "mode": "Hostage0",
+  "slot": 6,
+  "phase": "Validate",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "samples": 205,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 1,
+      "moving": 112
+    }
+  }
+}

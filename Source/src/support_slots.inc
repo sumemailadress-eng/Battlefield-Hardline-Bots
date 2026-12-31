@@ -104,12 +104,18 @@ static int crowd_step(int i, Bot *b, void *life, int team, const float *pos, con
         ULONGLONG until, check;
         float p[3];
         int yielding;
+        float toward[3];
     } step[MAX_BOTS];
     if (step[i].life != life || step[i].check < b->spawnAt) {
         step[i].life = life;
         step[i].yielding = 0;
         step[i].until = step[i].check = 0;
     }
+    // Avoid turning back toward a stale yield point once the queue
+    // moves or the bot has been pushed past the intended sidestep.
+    if(t<step[i].until && (dist2d(step[i].toward,aim)>3 ||
+       (dist2d(pos,aim)+.25f<dist2d(step[i].p,aim) && !waiting)))
+        step[i].until=0;
     if (t < step[i].until && fabsf(pos[1] - step[i].p[1]) < 1 && dist2d(pos, step[i].p) < 6.f) {
         if (dist2d(pos, step[i].p) > .75f)
             steer_towards(b, life, step[i].p);
@@ -156,6 +162,13 @@ static int crowd_step(int i, Bot *b, void *life, int team, const float *pos, con
         if (!walk_side(pos, a, jam ? (j < 8 ? 4.25f : 2.1f) : 2.7f, q) || !playarea_inside(q[0], q[2], 1) ||
             nav_fixed_wall_blocks(pos, q) || !floor_continuous(pos, q))
             continue;
+        // Do not fan back out into the approach. A candidate needs
+        // onward space to rejoin the leg, not just a clear outward step.
+        if(!waiting){
+            float original=dist2d(pos,aim),remaining=dist2d(q,aim);
+            if(remaining>original+.25f || fabsf(q[1]-pos[1])>.65f)continue;
+            if(original<9 && !foot_connector(q,aim))continue;
+        }
         float gap = 3.2f;
         for (int h = 0; h < n; h++) {
             int k = neighbors[h];
@@ -171,9 +184,10 @@ static int crowd_step(int i, Bot *b, void *life, int team, const float *pos, con
     }
     if (!best)
         return 0;
-    step[i].yielding = jam;
-    step[i].until = t + (jam ? 1800 + (i % 5) * 250 : 850);
-    step[i].check = t + 2400 + (i % 7) * 130;
+    memcpy(step[i].toward,aim,12);
+    step[i].yielding = jam && waiting;
+    step[i].until = t + (jam ? 1250 + (i % 5) * 100 : 800);
+    step[i].check = t + 4500 + (i % 7) * 130;
     b->why = "giving teammates room";
     steer_towards(b, life, step[i].p);
     return 1;

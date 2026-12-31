@@ -1,0 +1,24 @@
+{
+  "level": "xp1_nights_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 0.8888888888888888
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "C6B2F681E10EDC6D3C21C344CDF3A809E4E59C7E3D47704869399810476B6BA9",
+  "candidate": "0A3E104E733B9C47B2AD2FC4DE483A2583588067B28C2A45122F7B92017FBC1E"
+}

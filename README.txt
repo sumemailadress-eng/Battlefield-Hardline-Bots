@@ -1,16 +1,21 @@
 ThugBot - player bots for a Battlefield Hardline server (BF-Portable)
 =====================================================================
-V0.6 - Early Release
+V0.6.1 - Early Release
 
 This archive contains the complete ThugBot mod. No earlier download is required.
 For a fresh install, extract the entire folder and run Setup-Thugbot.bat.
-For upgrades, stop the servers, extract V0.6 into a new folder and run setup.
+For upgrades, stop the servers, extract V0.6.1 into a new folder and run setup.
 Older launchers skip data files already present in the mod folder. Setup adds
-missing files and refreshes unchanged V0.5 defaults. It keeps custom routes,
+missing files and refreshes unchanged V0.6 defaults. It keeps custom routes,
 learning and settings. Door definitions are maintained by the mod.
-Allow at least 5 GB free for extraction and installation. Aim learning remains
+Allow at least 7 GB free for extraction and installation. Aim learning remains
 optional. Enable it in the launcher to use the supplied aim profiles.
-Data-SHA256.txt lists each data file, its SHA-256 and its V0.5 hash if present.
+Data-SHA256.txt lists each data file, its SHA-256 and its V0.6 hash if present.
+
+Open TRAINING CENTRE in the launcher to run your own sessions. See Training.txt
+for controls. Training/README.md explains the included sessions and profiles.
+Only the confirmed Museum Conquest Large profile is seeded on a matching
+baseline. Existing custom profiles are preserved.
 
 ThugBot fills a Battlefield Hardline dedicated server with bots that play like players: they capture and
 defend flags, fight with cover, crouch, vault, open doors, knife glass, throw grenades, use grenade

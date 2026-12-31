@@ -1,0 +1,23 @@
+{
+  "cells": 318,
+  "team1": 5348,
+  "team2": 5184,
+  "map": "xp25_bank",
+  "mode": "TurfWarLarge0",
+  "slot": 10,
+  "phase": "Train",
+  "rep": 2,
+  "bots": 63,
+  "frames": 201,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "samples": 10532,
+      "moving": 8237,
+      "loops": 34,
+      "stalls": 20,
+      "checks": 1172
+    }
+  }
+}

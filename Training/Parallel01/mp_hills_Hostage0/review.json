@@ -1,0 +1,24 @@
+{
+  "level": "mp_hills_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 24,
+    "frames": 25,
+    "windows": 7,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 0.7777777777777778
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 24,
+    "frames": 25,
+    "windows": 6,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "71C5756404C7A24A0994A3D46F08EE31814656BA9C94A782B972403533BAAF71",
+  "candidate": "4DD0A032C23270D677732AD3A2223EF21F1C03BAE5AEBA5B639BF3A8877E6677"
+}

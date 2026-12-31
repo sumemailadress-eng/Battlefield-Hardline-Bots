@@ -1,0 +1,24 @@
+{
+  "level": "xp2_cargoship_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 637,
+    "windows": 2256,
+    "failures": 122,
+    "rate": 0.054078014184397165,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 534,
+    "windows": 2327,
+    "failures": 97,
+    "rate": 0.041684572410829394,
+    "coverage": 1
+  },
+  "original": "7870C9C09A9DAC1886E6A772E1595BBD75B01B90EA8EE22DC78A3CC0D3EB3D87",
+  "candidate": "69AE491DA0FED2DFE034F854CADAD786B5BD515EB52D88363B7C010C08CD075E"
+}

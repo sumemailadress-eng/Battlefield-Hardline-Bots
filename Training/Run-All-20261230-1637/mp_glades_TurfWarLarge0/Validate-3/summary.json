@@ -1,0 +1,114 @@
+{
+  "cells": 1018,
+  "team1": 6183,
+  "team2": 6067,
+  "map": "mp_glades",
+  "mode": "TurfWarLarge0",
+  "slot": 6,
+  "phase": "Validate",
+  "rep": 3,
+  "bots": 63,
+  "frames": 202,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "COUPE_LE": {
+      "moving": 203,
+      "samples": 256,
+      "checks": 14,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SEDAN_CR": {
+      "moving": 195,
+      "samples": 270,
+      "checks": 7,
+      "stalls": 0,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_LE": {
+      "moving": 49,
+      "samples": 54,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SEDAN_LE": {
+      "moving": 135,
+      "samples": 163,
+      "checks": 4,
+      "stalls": 0,
+      "loops": 1
+    },
+    "SUV_LE": {
+      "moving": 299,
+      "samples": 406,
+      "checks": 10,
+      "stalls": 0,
+      "loops": 1
+    },
+    "AirBoat_test2": {
+      "moving": 0,
+      "samples": 40,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "moving": 27,
+      "samples": 48,
+      "checks": 2,
+      "stalls": 0,
+      "loops": 0
+    },
+    "COUPE_CR": {
+      "moving": 106,
+      "samples": 133,
+      "checks": 10,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SUV_CR": {
+      "moving": 360,
+      "samples": 440,
+      "checks": 12,
+      "stalls": 0,
+      "loops": 0
+    },
+    "CAT_LE": {
+      "moving": 0,
+      "samples": 4,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "UTILITY_VAN": {
+      "moving": 259,
+      "samples": 391,
+      "checks": 8,
+      "stalls": 0,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_CR": {
+      "moving": 124,
+      "samples": 127,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "CAT_CR": {
+      "moving": 0,
+      "samples": 2,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "Infantry": {
+      "moving": 7886,
+      "samples": 9916,
+      "checks": 1051,
+      "stalls": 20,
+      "loops": 22
+    }
+  }
+}

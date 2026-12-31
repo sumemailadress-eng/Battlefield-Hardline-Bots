@@ -1,0 +1,23 @@
+{
+  "cells": 374,
+  "team1": 5583,
+  "team2": 5323,
+  "map": "xp1_mallcops",
+  "mode": "TurfWarLarge0",
+  "slot": 10,
+  "phase": "Train",
+  "rep": 3,
+  "bots": 63,
+  "frames": 199,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "loops": 16,
+      "checks": 1194,
+      "stalls": 33,
+      "samples": 10906,
+      "moving": 8577
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "map": "xp2_museum02",
+  "mode": "TurfWarLarge0",
+  "slot": 15,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 39,
+  "moved": 63,
+  "seconds": 55,
+  "classes": {
+    "Infantry": {
+      "moving": 1968,
+      "loops": 0,
+      "samples": 2376,
+      "checks": 270,
+      "stalls": 2
+    }
+  }
+}

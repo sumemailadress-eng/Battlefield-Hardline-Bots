@@ -1,0 +1,114 @@
+{
+  "cells": 1563,
+  "team1": 6806,
+  "team2": 6552,
+  "map": "xp4_snowcrash",
+  "mode": "TurfWarLarge0",
+  "slot": 4,
+  "phase": "Baseline",
+  "rep": 1,
+  "bots": 63,
+  "frames": 228,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "TRANSPORT_HELI_LE": {
+      "moving": 359,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 419,
+      "loops": 0
+    },
+    "Snowmobile": {
+      "moving": 421,
+      "stalls": 1,
+      "checks": 29,
+      "samples": 550,
+      "loops": 0
+    },
+    "CAT_LE": {
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 13,
+      "loops": 0
+    },
+    "SUV_LE": {
+      "moving": 367,
+      "stalls": 0,
+      "checks": 18,
+      "samples": 429,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_CR": {
+      "moving": 433,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 466,
+      "loops": 0
+    },
+    "PICKUP_TRUCK_CR": {
+      "moving": 453,
+      "stalls": 0,
+      "checks": 19,
+      "samples": 508,
+      "loops": 1
+    },
+    "SUV_CR": {
+      "moving": 200,
+      "stalls": 0,
+      "checks": 13,
+      "samples": 223,
+      "loops": 0
+    },
+    "CAT_CR": {
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 10,
+      "loops": 0
+    },
+    "MSP_LE": {
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 2,
+      "loops": 0
+    },
+    "PICKUP_TRUCK_LE": {
+      "moving": 481,
+      "stalls": 1,
+      "checks": 23,
+      "samples": 619,
+      "loops": 0
+    },
+    "MSP_CR": {
+      "moving": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 6,
+      "loops": 0
+    },
+    "Infantry": {
+      "moving": 6208,
+      "stalls": 17,
+      "checks": 875,
+      "samples": 9259,
+      "loops": 34
+    },
+    "SEDAN_LE": {
+      "moving": 567,
+      "stalls": 0,
+      "checks": 18,
+      "samples": 655,
+      "loops": 0
+    },
+    "SEDAN_CR": {
+      "moving": 159,
+      "stalls": 0,
+      "checks": 7,
+      "samples": 199,
+      "loops": 0
+    }
+  }
+}

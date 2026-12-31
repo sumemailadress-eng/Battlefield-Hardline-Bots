@@ -1,0 +1,24 @@
+{
+  "level": "xp25_sawmill_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 625,
+    "windows": 2566,
+    "failures": 109,
+    "rate": 0.04247856586126267,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 774,
+    "windows": 2909,
+    "failures": 113,
+    "rate": 0.038844963905122036,
+    "coverage": 1
+  },
+  "original": "CACA219326F4A2D21D2F1F5FA30ADA00B409CE3F5FC343D7DB7863B9067F1123",
+  "candidate": "8C8B9A74AEB624413CC57B621BA9124FA2BFFD546A0722099767D28C75ACB237"
+}

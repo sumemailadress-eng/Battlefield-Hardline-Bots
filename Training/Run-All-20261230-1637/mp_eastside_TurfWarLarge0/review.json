@@ -1,0 +1,24 @@
+{
+  "level": "mp_eastside_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 698,
+    "windows": 1967,
+    "failures": 93,
+    "rate": 0.0472801220132181,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 584,
+    "windows": 2080,
+    "failures": 100,
+    "rate": 0.04807692307692308,
+    "coverage": 1
+  },
+  "original": "7E5A8B822EC5FB3065A906876621FF30ABF54414397A13CA492752F03973653D",
+  "candidate": "43435BCD48D3BD4D1706C3414125A455833EEB7C50FB123E4718135CFF60236E"
+}

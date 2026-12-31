@@ -1,0 +1,3 @@
+# Thugbot routes for mp_desert05_TurfWarLarge0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 2 -37.1 41.3 316.4 30
+spawn 1 568.7 38.2 -767.1 30

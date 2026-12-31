@@ -1,0 +1,24 @@
+{
+  "level": "xp2_cargoship_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 10,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 9,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 0.8888888888888888
+  },
+  "original": "7870C9C09A9DAC1886E6A772E1595BBD75B01B90EA8EE22DC78A3CC0D3EB3D87",
+  "candidate": "5AC9EFB4533017C4CAD296AF0A4D59E88414A82C591DF74FCC10584F4883F09E"
+}

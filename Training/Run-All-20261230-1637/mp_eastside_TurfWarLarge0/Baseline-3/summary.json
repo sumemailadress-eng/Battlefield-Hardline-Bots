@@ -1,0 +1,114 @@
+{
+  "cells": 821,
+  "team1": 7590,
+  "team2": 7057,
+  "map": "mp_eastside",
+  "mode": "TurfWarLarge0",
+  "slot": 5,
+  "phase": "Baseline",
+  "rep": 3,
+  "bots": 63,
+  "frames": 245,
+  "moved": 63,
+  "seconds": 301,
+  "classes": {
+    "COUPE_LE": {
+      "loops": 0,
+      "checks": 7,
+      "samples": 168,
+      "stalls": 0,
+      "moving": 135
+    },
+    "TRANSPORT_HELI_CR": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 170,
+      "stalls": 0,
+      "moving": 138
+    },
+    "SUV_CR": {
+      "loops": 0,
+      "checks": 10,
+      "samples": 491,
+      "stalls": 0,
+      "moving": 254
+    },
+    "SUV_LE": {
+      "loops": 0,
+      "checks": 17,
+      "samples": 819,
+      "stalls": 0,
+      "moving": 538
+    },
+    "TRANSPORT_HELI_LE": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 169,
+      "stalls": 0,
+      "moving": 147
+    },
+    "MSP_CR": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 15,
+      "stalls": 0,
+      "moving": 0
+    },
+    "Infantry": {
+      "loops": 14,
+      "checks": 512,
+      "samples": 9122,
+      "stalls": 9,
+      "moving": 5735
+    },
+    "MSP_LE": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 24,
+      "stalls": 0,
+      "moving": 0
+    },
+    "SEDAN_CR": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 841,
+      "stalls": 0,
+      "moving": 252
+    },
+    "COUPE_CR": {
+      "loops": 0,
+      "checks": 2,
+      "samples": 400,
+      "stalls": 0,
+      "moving": 125
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "loops": 0,
+      "checks": 10,
+      "samples": 181,
+      "stalls": 0,
+      "moving": 149
+    },
+    "SEDAN_LE": {
+      "loops": 0,
+      "checks": 32,
+      "samples": 1555,
+      "stalls": 0,
+      "moving": 1129
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "loops": 0,
+      "checks": 10,
+      "samples": 394,
+      "stalls": 0,
+      "moving": 272
+    },
+    "UTILITY_VAN": {
+      "loops": 0,
+      "checks": 15,
+      "samples": 298,
+      "stalls": 1,
+      "moving": 202
+    }
+  }
+}

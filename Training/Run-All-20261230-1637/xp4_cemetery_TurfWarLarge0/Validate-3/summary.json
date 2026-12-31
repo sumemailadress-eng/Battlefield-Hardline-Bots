@@ -1,0 +1,128 @@
+{
+  "cells": 977,
+  "team1": 5989,
+  "team2": 5799,
+  "map": "xp4_cemetery",
+  "mode": "TurfWarLarge0",
+  "slot": 1,
+  "phase": "Validate",
+  "rep": 3,
+  "bots": 63,
+  "frames": 202,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "SUV_LE": {
+      "checks": 11,
+      "loops": 0,
+      "moving": 334,
+      "samples": 506,
+      "stalls": 0
+    },
+    "COUPE_CR": {
+      "checks": 6,
+      "loops": 0,
+      "moving": 39,
+      "samples": 81,
+      "stalls": 0
+    },
+    "Infantry": {
+      "checks": 588,
+      "loops": 7,
+      "moving": 4994,
+      "samples": 7304,
+      "stalls": 23
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "checks": 7,
+      "loops": 0,
+      "moving": 125,
+      "samples": 227,
+      "stalls": 0
+    },
+    "SEDAN_LE": {
+      "checks": 3,
+      "loops": 0,
+      "moving": 88,
+      "samples": 631,
+      "stalls": 0
+    },
+    "PICKUP_TRUCK_CR": {
+      "checks": 15,
+      "loops": 0,
+      "moving": 373,
+      "samples": 685,
+      "stalls": 0
+    },
+    "SUV_CR": {
+      "checks": 6,
+      "loops": 0,
+      "moving": 211,
+      "samples": 437,
+      "stalls": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "checks": 7,
+      "loops": 0,
+      "moving": 129,
+      "samples": 167,
+      "stalls": 0
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "loops": 0,
+      "moving": 0,
+      "samples": 8,
+      "stalls": 0
+    },
+    "SEDAN_CR": {
+      "checks": 8,
+      "loops": 0,
+      "moving": 327,
+      "samples": 566,
+      "stalls": 0
+    },
+    "SCOUT_HELI_CR": {
+      "checks": 0,
+      "loops": 0,
+      "moving": 119,
+      "samples": 122,
+      "stalls": 0
+    },
+    "SCOUT_HELI_LE": {
+      "checks": 0,
+      "loops": 0,
+      "moving": 26,
+      "samples": 27,
+      "stalls": 0
+    },
+    "PICKUP_TRUCK_LE": {
+      "checks": 10,
+      "loops": 0,
+      "moving": 196,
+      "samples": 508,
+      "stalls": 0
+    },
+    "COUPE_LE": {
+      "checks": 8,
+      "loops": 0,
+      "moving": 145,
+      "samples": 329,
+      "stalls": 0
+    },
+    "HEARSE": {
+      "checks": 2,
+      "loops": 0,
+      "moving": 69,
+      "samples": 182,
+      "stalls": 0
+    },
+    "MSP_CR": {
+      "checks": 0,
+      "loops": 0,
+      "moving": 0,
+      "samples": 8,
+      "stalls": 0
+    }
+  }
+}

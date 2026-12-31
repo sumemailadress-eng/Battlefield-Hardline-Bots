@@ -1,0 +1,69 @@
+{
+  "map": "mp_glades",
+  "mode": "TurfWarLarge0",
+  "slot": 6,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 53,
+  "moved": 63,
+  "seconds": 80,
+  "classes": {
+    "SUV_CR": {
+      "moving": 160,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 7,
+      "samples": 212
+    },
+    "Infantry": {
+      "moving": 1989,
+      "loops": 7,
+      "stalls": 2,
+      "checks": 285,
+      "samples": 2362
+    },
+    "AirBoat_test2": {
+      "moving": 0,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 20
+    },
+    "COUPE_LE": {
+      "moving": 46,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 5,
+      "samples": 106
+    },
+    "COUPE_CR": {
+      "moving": 72,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 6,
+      "samples": 90
+    },
+    "SUV_LE": {
+      "moving": 176,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 7,
+      "samples": 212
+    },
+    "SEDAN_LE": {
+      "moving": 108,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 3,
+      "samples": 124
+    },
+    "SEDAN_CR": {
+      "moving": 156,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 6,
+      "samples": 209
+    }
+  }
+}

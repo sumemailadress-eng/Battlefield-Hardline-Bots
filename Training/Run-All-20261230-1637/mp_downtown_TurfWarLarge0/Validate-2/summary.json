@@ -1,0 +1,142 @@
+{
+  "cells": 1313,
+  "team1": 5690,
+  "team2": 5513,
+  "map": "mp_downtown",
+  "mode": "TurfWarLarge0",
+  "slot": 4,
+  "phase": "Validate",
+  "rep": 2,
+  "bots": 63,
+  "frames": 188,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "SEDAN_LE": {
+      "samples": 702,
+      "stalls": 0,
+      "checks": 21,
+      "moving": 529,
+      "loops": 0
+    },
+    "FUEL_TANKER": {
+      "samples": 80,
+      "stalls": 1,
+      "checks": 11,
+      "moving": 64,
+      "loops": 0
+    },
+    "Infantry": {
+      "samples": 6889,
+      "stalls": 26,
+      "checks": 751,
+      "moving": 4754,
+      "loops": 16
+    },
+    "CAT_LE": {
+      "samples": 10,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 0,
+      "loops": 0
+    },
+    "SUV_LE": {
+      "samples": 430,
+      "stalls": 1,
+      "checks": 25,
+      "moving": 324,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_CR": {
+      "samples": 279,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 236,
+      "loops": 0
+    },
+    "MSP_CR": {
+      "samples": 10,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 0,
+      "loops": 0
+    },
+    "SEDAN_CR": {
+      "samples": 308,
+      "stalls": 0,
+      "checks": 13,
+      "moving": 239,
+      "loops": 0
+    },
+    "ATTACK_HELI_CR": {
+      "samples": 376,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 372,
+      "loops": 0
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "samples": 175,
+      "stalls": 0,
+      "checks": 11,
+      "moving": 143,
+      "loops": 0
+    },
+    "MSP_LE": {
+      "samples": 8,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 0,
+      "loops": 0
+    },
+    "ATTACK_HELI_LE": {
+      "samples": 230,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 228,
+      "loops": 0
+    },
+    "CAT_CR": {
+      "samples": 12,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 0,
+      "loops": 0
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "samples": 219,
+      "stalls": 0,
+      "checks": 13,
+      "moving": 172,
+      "loops": 1
+    },
+    "TRANSPORT_HELI_LE": {
+      "samples": 283,
+      "stalls": 0,
+      "checks": 0,
+      "moving": 265,
+      "loops": 0
+    },
+    "SUV_CR": {
+      "samples": 751,
+      "stalls": 0,
+      "checks": 26,
+      "moving": 680,
+      "loops": 0
+    },
+    "COUPE_CR": {
+      "samples": 175,
+      "stalls": 0,
+      "checks": 11,
+      "moving": 153,
+      "loops": 0
+    },
+    "COUPE_LE": {
+      "samples": 266,
+      "stalls": 1,
+      "checks": 15,
+      "moving": 188,
+      "loops": 0
+    }
+  }
+}

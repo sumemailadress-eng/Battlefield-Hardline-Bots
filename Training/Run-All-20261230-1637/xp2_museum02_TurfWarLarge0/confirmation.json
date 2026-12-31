@@ -1,0 +1,53 @@
+{
+  "keep": true,
+  "wins": 5,
+  "baseline": {
+    "bad": 102,
+    "checks": 2450,
+    "rate": 0.04163265306122449,
+    "moved": 126,
+    "bots": 126,
+    "cells": 903,
+    "samples": 27420,
+    "foot": 2450,
+    "footRate": 0.04163265306122449,
+    "valid": true
+  },
+  "confirmation": {
+    "bad": 68,
+    "checks": 2294,
+    "rate": 0.02964254577157803,
+    "moved": 126,
+    "bots": 126,
+    "cells": 865,
+    "samples": 25188,
+    "foot": 2294,
+    "footRate": 0.02964254577157803,
+    "valid": true
+  },
+  "allBase": {
+    "bad": 261,
+    "checks": 5945,
+    "rate": 0.04390243902439024,
+    "moved": 315,
+    "bots": 315,
+    "cells": 2227,
+    "samples": 60890,
+    "foot": 5945,
+    "footRate": 0.04390243902439024,
+    "valid": true
+  },
+  "allCandidate": {
+    "bad": 186,
+    "checks": 5902,
+    "rate": 0.03151474076584209,
+    "moved": 315,
+    "bots": 315,
+    "cells": 2200,
+    "samples": 64697,
+    "foot": 5902,
+    "footRate": 0.03151474076584209,
+    "valid": true
+  },
+  "hash": "25BACA861D0FF20DC1DE5A4D059A60A7B1BC834C1DE12A34F76ED69F2C7A4389"
+}

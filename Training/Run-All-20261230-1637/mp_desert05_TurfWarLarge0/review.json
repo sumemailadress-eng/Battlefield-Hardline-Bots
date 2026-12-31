@@ -1,0 +1,24 @@
+{
+  "level": "mp_desert05_TurfWarLarge0",
+  "decision": "Review improvement",
+  "baseline": {
+    "passes": 5,
+    "seconds": 1500,
+    "frames": 1129,
+    "windows": 5105,
+    "failures": 339,
+    "rate": 0.0664054848188051,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 5,
+    "seconds": 1501,
+    "frames": 1009,
+    "windows": 4877,
+    "failures": 188,
+    "rate": 0.038548287881894606,
+    "coverage": 1
+  },
+  "original": "ED5ABF3D19B69C2DD8F6FA57D6E38898F341AADAED6BF2C3B59F3B660779F2A4",
+  "candidate": "585EA5F0D14439331FED80546CD87F10B0D956EC2C7625E89824A7469B25C959"
+}

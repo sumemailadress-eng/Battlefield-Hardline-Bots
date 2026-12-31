@@ -1,6 +1,19 @@
 ThugBot patch notes
 ===================
 
+V0.6.1 - Early Release
+----------------------
+- Added the Training Centre to the launcher. It runs isolated map and mode
+  sessions and compares baseline, training and validation passes.
+- Updated route sharing, stair and landing checks, flag floor detection,
+  blocked door recovery and traffic handling.
+- Drivers can choose a different connected branch at a busy junction.
+  Crews check behind a blocked vehicle before reversing. Other bots avoid
+  reboarding an immobilized vehicle for up to one minute.
+- Bundled the server data snapshot and nine training sessions. Setup can
+  seed the confirmed Museum Conquest Large profile on a matching baseline.
+  See Training/README.md for the data index and the limits of the tests.
+
 V0.6 - Early Release
 --------------------
 * One complete download with 286 grids, 54 route files, 178 learning files

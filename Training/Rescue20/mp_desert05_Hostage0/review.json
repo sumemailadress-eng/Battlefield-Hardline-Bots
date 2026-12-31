@@ -1,0 +1,24 @@
+{
+  "level": "mp_desert05_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 12,
+    "failures": 1,
+    "rate": 0.08333333333333333,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 10,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "ED5ABF3D19B69C2DD8F6FA57D6E38898F341AADAED6BF2C3B59F3B660779F2A4",
+  "candidate": "DDF5961E01DC2456C73CAFBCCF1E8EE1443141A84E3D843A0F7CE4BB47CF1BC7"
+}

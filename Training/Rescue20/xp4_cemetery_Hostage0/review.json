@@ -1,0 +1,24 @@
+{
+  "level": "xp4_cemetery_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "3903711B8378493DC8D5B3984C5B9B065B4ACDC7354F85D59F2A8F17BFA353E6",
+  "candidate": "8937FF60A3FCABBCF40CC8727770002F1921BD65A6FA50DFD1792971A72FB2F4"
+}

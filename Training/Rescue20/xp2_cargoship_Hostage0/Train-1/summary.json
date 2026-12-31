@@ -1,0 +1,20 @@
+{
+  "map": "xp2_cargoship",
+  "mode": "Hostage0",
+  "slot": 17,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 21,
+  "moved": 9,
+  "seconds": 23,
+  "classes": {
+    "Infantry": {
+      "checks": 7,
+      "samples": 188,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 127
+    }
+  }
+}

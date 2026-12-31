@@ -1,0 +1,20 @@
+{
+  "map": "xp1_projects",
+  "mode": "Hostage0",
+  "slot": 12,
+  "phase": "Validate",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "samples": 206,
+      "checks": 9,
+      "loops": 0,
+      "moving": 137,
+      "stalls": 0
+    }
+  }
+}

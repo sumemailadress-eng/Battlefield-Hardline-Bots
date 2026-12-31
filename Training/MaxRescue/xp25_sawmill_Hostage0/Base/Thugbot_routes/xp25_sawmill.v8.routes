@@ -1,0 +1,3 @@
+# Thugbot routes for xp25_sawmill_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 2 -202.0 57.9 748.6 4
+spawn 1 -265.2 57.8 842.6 5

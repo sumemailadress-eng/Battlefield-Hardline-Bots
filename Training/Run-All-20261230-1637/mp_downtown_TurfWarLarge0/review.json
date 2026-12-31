@@ -1,0 +1,24 @@
+{
+  "level": "mp_downtown_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 696,
+    "windows": 2844,
+    "failures": 197,
+    "rate": 0.06926863572433192,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 579,
+    "windows": 2676,
+    "failures": 157,
+    "rate": 0.05866965620328849,
+    "coverage": 1
+  },
+  "original": "147A8C72E5D98B6E85350CD83D13F0C4BBE76C213CAB3D0901A0381DA9586110",
+  "candidate": "E50870AF1916B9E419D8700BEB6B5A78304DCC903B8708C0A596B289FCB0CAD5"
+}

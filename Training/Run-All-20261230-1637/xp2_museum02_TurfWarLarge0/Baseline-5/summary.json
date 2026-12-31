@@ -1,0 +1,23 @@
+{
+  "cells": 444,
+  "team1": 6613,
+  "team2": 6626,
+  "map": "xp2_museum02",
+  "mode": "TurfWarLarge0",
+  "slot": 1,
+  "phase": "Baseline",
+  "rep": 5,
+  "bots": 63,
+  "frames": 257,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "checks": 1172,
+      "moving": 10291,
+      "samples": 13239,
+      "loops": 22,
+      "stalls": 28
+    }
+  }
+}

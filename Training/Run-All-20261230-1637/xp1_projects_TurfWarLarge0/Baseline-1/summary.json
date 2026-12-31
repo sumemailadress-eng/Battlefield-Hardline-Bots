@@ -1,0 +1,72 @@
+{
+  "cells": 348,
+  "team1": 6101,
+  "team2": 6144,
+  "map": "xp1_projects",
+  "mode": "TurfWarLarge0",
+  "slot": 12,
+  "phase": "Baseline",
+  "rep": 1,
+  "bots": 63,
+  "frames": 219,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "SEDAN_LE": {
+      "checks": 7,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 236,
+      "samples": 370
+    },
+    "FUEL_TANKER": {
+      "checks": 3,
+      "loops": 0,
+      "stalls": 1,
+      "moving": 22,
+      "samples": 66
+    },
+    "MSP_CR": {
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 20
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "checks": 6,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 228,
+      "samples": 294
+    },
+    "Infantry": {
+      "checks": 858,
+      "loops": 23,
+      "stalls": 15,
+      "moving": 7076,
+      "samples": 10511
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 14
+    },
+    "LOWRIDER_CR": {
+      "checks": 1,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 100,
+      "samples": 811
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "checks": 1,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 27,
+      "samples": 159
+    }
+  }
+}

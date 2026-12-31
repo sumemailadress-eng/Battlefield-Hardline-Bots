@@ -1,0 +1,24 @@
+{
+  "level": "mp_downtown_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 23,
+    "frames": 24,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "147A8C72E5D98B6E85350CD83D13F0C4BBE76C213CAB3D0901A0381DA9586110",
+  "candidate": "55A912EA1A4D3EFD8463B6B885EDC1BD39CBABA89E3ED9BE0615CA670D514A25"
+}

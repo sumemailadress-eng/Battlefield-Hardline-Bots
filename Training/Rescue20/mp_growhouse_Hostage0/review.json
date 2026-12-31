@@ -1,0 +1,24 @@
+{
+  "level": "mp_growhouse_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 23,
+    "frames": 24,
+    "windows": 2,
+    "failures": 1,
+    "rate": 0.5,
+    "coverage": 0.8888888888888888
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 0.7777777777777778
+  },
+  "original": "D15609896CEE2E3680EB2AE91F161154AE9161FECF0EF5F597F4D059BCE38273",
+  "candidate": "6385EA22AB4050218DC2386009F7C26BA7A096F077061C034B8170100E4759CF"
+}

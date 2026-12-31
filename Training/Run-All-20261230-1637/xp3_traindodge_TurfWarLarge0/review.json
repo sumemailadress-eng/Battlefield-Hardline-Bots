@@ -1,0 +1,24 @@
+{
+  "level": "xp3_traindodge_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 656,
+    "windows": 2203,
+    "failures": 56,
+    "rate": 0.02541988197911938,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 725,
+    "windows": 2684,
+    "failures": 107,
+    "rate": 0.039865871833084945,
+    "coverage": 1
+  },
+  "original": "359EE3A3918A27F1FAB68B843DDB3316AAE3DCD9F84B560C6BC0E4C032EF8BA4",
+  "candidate": "C873D4BF5EB65A004BFDBEDDA20CE991978077A91AB6C879D7B76B0512D98D74"
+}

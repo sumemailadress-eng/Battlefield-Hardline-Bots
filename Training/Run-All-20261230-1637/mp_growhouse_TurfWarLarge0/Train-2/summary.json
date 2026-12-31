@@ -1,0 +1,23 @@
+{
+  "cells": 357,
+  "team1": 5841,
+  "team2": 5208,
+  "map": "mp_growhouse",
+  "mode": "TurfWarLarge0",
+  "slot": 7,
+  "phase": "Train",
+  "rep": 2,
+  "bots": 63,
+  "frames": 219,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "moving": 8493,
+      "loops": 18,
+      "checks": 1130,
+      "stalls": 22,
+      "samples": 11049
+    }
+  }
+}

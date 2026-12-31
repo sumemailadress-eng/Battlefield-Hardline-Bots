@@ -1,0 +1,24 @@
+{
+  "level": "mp_glades_TurfWarLarge0",
+  "decision": "Review improvement",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 700,
+    "windows": 3465,
+    "failures": 165,
+    "rate": 0.047619047619047616,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 588,
+    "windows": 3262,
+    "failures": 121,
+    "rate": 0.03709380748007358,
+    "coverage": 1
+  },
+  "original": "00D973B842915CCC207F27CA361D913F64D85987D617BDEBEDB57B9A75B9D298",
+  "candidate": "D1AB61699AFAE3BC62EE8EC9D6C71531EE6A7C57FE6A20956D6879B29FA0A200"
+}

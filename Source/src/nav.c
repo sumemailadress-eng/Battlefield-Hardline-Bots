@@ -709,7 +709,35 @@ void nav_avoid_foot_point(const NavGrid *g, const float *point)
     int slot=n%2048;
     avoidFoot[slot].grid=g; avoidFoot[slot].node=n; avoidFoot[slot].until=now_ms()+45000;
 }
-static float foot_drop_cost(const NavGrid *g,int cur,int nb,float climb,int rescueWalk)
+// Recheck one-way links against this round's collision. Old grids can
+// describe an open ledge behind a closed partition. A centre ray alone
+// also fits through slits too narrow for a soldier.
+int nav_drop_blocked(NavRayFn ray,const float *p,const float *q)
+{
+    if(!ray)return 0;
+    float dx=q[0]-p[0],dz=q[2]-p[2],d=hypotf(dx,dz);
+    if(d<.1f)return 0;
+    for(int j=0;j<3;j++){
+        float w=(j==0?0:j==1?.28f:-.28f)/d;
+        float a[]={p[0]+w*dz,p[1]+1.47f,p[2]-w*dx};
+        float b[]={q[0]+w*dz,a[1],q[2]-w*dx};
+        if(ray(a,b,NULL,NULL))return 1;
+    }
+    return 0;
+}
+static int grid_drop_blocked(const NavGrid *g,NavRayFn ray,int cur,int nb,double t)
+{
+    static struct { unsigned serial;int start,end,blocked;double until; } cache[16384];
+    unsigned h=((unsigned)cur*2654435761u ^ (unsigned)nb*40503u)&16383;
+    if(cache[h].serial==g->serial && cache[h].start==cur && cache[h].end==nb && t<cache[h].until)
+        return cache[h].blocked;
+    float a[3],b[3];node_pos(g,cur,a);node_pos(g,nb,b);
+    int blocked=nav_drop_blocked(ray,a,b);
+    cache[h].serial=g->serial;cache[h].start=cur;cache[h].end=nb;
+    cache[h].blocked=blocked;cache[h].until=t+(blocked?9000:25000);
+    return blocked;
+}
+static float foot_drop_cost(const NavGrid *g,int cur,int nb,float climb,int rescueWalk,NavRayFn ray,double t)
 {
     if(climb < -1.8f && !(g->flags[nb]&NAV_WATER)){
         // This window overlooks a lower interior. The ledge probe
@@ -718,7 +746,10 @@ static float foot_drop_cost(const NavGrid *g,int cur,int nb,float climb,int resc
             float p[3];node_pos(g,cur,p);
             if(p[0]>-59 && p[0]<-51 && p[2]>-47 && p[2]<-43 && p[1]>72)return -1;
         }
-        return rescueWalk?48.f:8.f;
+        if(ray && grid_drop_blocked(g,ray,cur,nb,t))return -1;
+        // A queue on a walkable route is cheaper than an irreversible
+        // descent. Do not make an upper floor the default passing lane.
+        return rescueWalk?48.f:35.f;
     }
     return 0;
 }
@@ -1590,7 +1621,7 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
             if(!g_pathMask) {
                 cost+=foot_penalty(g,nb,footTime);
                 // Prefer a continuous slope over climbing a narrow wall cap and dropping off it.
-                float drop=foot_drop_cost(g,cur,nb,climb,rescueWalk);
+                float drop=foot_drop_cost(g,cur,nb,climb,rescueWalk,ray,footTime);
                 if(drop<0)continue;
                 cost+=drop;
             }

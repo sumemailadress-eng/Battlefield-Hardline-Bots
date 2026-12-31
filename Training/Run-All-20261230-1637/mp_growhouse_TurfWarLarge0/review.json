@@ -1,0 +1,24 @@
+{
+  "level": "mp_growhouse_TurfWarLarge0",
+  "decision": "Review improvement",
+  "baseline": {
+    "passes": 5,
+    "seconds": 1500,
+    "frames": 1128,
+    "windows": 5450,
+    "failures": 364,
+    "rate": 0.06678899082568808,
+    "coverage": 0.9968253968253968
+  },
+  "validation": {
+    "passes": 5,
+    "seconds": 1503,
+    "frames": 1009,
+    "windows": 5305,
+    "failures": 211,
+    "rate": 0.039773798303487276,
+    "coverage": 1
+  },
+  "original": "D15609896CEE2E3680EB2AE91F161154AE9161FECF0EF5F597F4D059BCE38273",
+  "candidate": "400F1C39D818A9EE46320D3915F76215FAE96F2E8343E5D82EFA8CF49511D0FF"
+}

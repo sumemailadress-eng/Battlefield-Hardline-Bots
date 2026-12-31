@@ -1,0 +1,24 @@
+{
+  "level": "xp4_chinatown_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "EBFB8343C0F12A7AC8D2B71166552E04A88BC4F9C9909ACCD6BF36DE41E1283C",
+  "candidate": "23458D965EC91FF3B644EF13CC08653CF37C28C9652D576FBC9260ECFDD8417F"
+}

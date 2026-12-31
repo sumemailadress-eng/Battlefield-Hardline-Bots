@@ -1,0 +1,24 @@
+{
+  "level": "xp1_mallcops_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 2,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "B2A6876D4ED21851ED035E16DE80001296D0043567EE3A07B26A9EA95732F37E",
+  "candidate": "70A6AB861D7561585448D2C251F756FCA6647AC9F72C8390A52DC051FA61933E"
+}

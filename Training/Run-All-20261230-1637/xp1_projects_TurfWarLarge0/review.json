@@ -1,0 +1,24 @@
+{
+  "level": "xp1_projects_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 700,
+    "windows": 2644,
+    "failures": 132,
+    "rate": 0.049924357034795766,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 595,
+    "windows": 2451,
+    "failures": 120,
+    "rate": 0.04895960832313342,
+    "coverage": 1
+  },
+  "original": "06018DD332ACE7A1DD28A67B4994A853778323D078D04ADA96EA1B24E91E19CD",
+  "candidate": "5CAB5E279435748B75B211D4C921D1E0F26C47E90DBDF5758CADA73D2E33AA82"
+}

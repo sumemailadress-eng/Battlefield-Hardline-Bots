@@ -1,0 +1,24 @@
+{
+  "level": "xp25_sawmill_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 4,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "CACA219326F4A2D21D2F1F5FA30ADA00B409CE3F5FC343D7DB7863B9067F1123",
+  "candidate": "1A97C4EB692A185781B0B41BE375149CD374D53FF50862836967E974102161CD"
+}

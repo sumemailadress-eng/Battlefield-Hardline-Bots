@@ -1,0 +1,24 @@
+﻿{
+    "level":  "mp_eastside_TurfWarLarge0",
+    "decision":  "Insufficient evidence",
+    "baseline":  {
+                     "passes":  1,
+                     "seconds":  21,
+                     "frames":  14,
+                     "windows":  61,
+                     "failures":  2,
+                     "rate":  0.032786885245901641,
+                     "coverage":  1
+                 },
+    "validation":  {
+                       "passes":  1,
+                       "seconds":  20,
+                       "frames":  13,
+                       "windows":  25,
+                       "failures":  0,
+                       "rate":  0,
+                       "coverage":  0.93650793650793651
+                   },
+    "original":  "7E5A8B822EC5FB3065A906876621FF30ABF54414397A13CA492752F03973653D",
+    "candidate":  "D1941F2DB27BFD51EBF779DFF841309DB3AE331E432041BFD4E5E7F52DED5543"
+}

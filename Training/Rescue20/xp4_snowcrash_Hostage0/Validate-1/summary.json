@@ -1,0 +1,20 @@
+{
+  "map": "xp4_snowcrash",
+  "mode": "Hostage0",
+  "slot": 7,
+  "phase": "Validate",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "stalls": 0,
+      "moving": 155,
+      "loops": 0,
+      "samples": 206,
+      "checks": 2
+    }
+  }
+}

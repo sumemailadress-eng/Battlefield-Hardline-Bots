@@ -1,0 +1,24 @@
+{
+  "level": "xp3_border_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 634,
+    "windows": 2499,
+    "failures": 98,
+    "rate": 0.0392156862745098,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 772,
+    "windows": 2621,
+    "failures": 137,
+    "rate": 0.052270125906142696,
+    "coverage": 1
+  },
+  "original": "05EC3605805D737B499483923333E824B898C8EACCC1078AD739DCB2B03A64A5",
+  "candidate": "577AE173C2E32B72022EAAECE8416BD0D1F2168605D315EEA7FF92465A97929A"
+}

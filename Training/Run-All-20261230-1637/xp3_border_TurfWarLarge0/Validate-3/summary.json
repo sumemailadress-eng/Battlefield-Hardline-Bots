@@ -1,0 +1,135 @@
+{
+  "cells": 1358,
+  "team1": 7625,
+  "team2": 7551,
+  "map": "xp3_border",
+  "mode": "TurfWarLarge0",
+  "slot": 6,
+  "phase": "Validate",
+  "rep": 3,
+  "bots": 63,
+  "frames": 261,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "SUV_LE": {
+      "stalls": 0,
+      "checks": 4,
+      "samples": 79,
+      "loops": 0,
+      "moving": 66
+    },
+    "SEDAN_CR": {
+      "stalls": 0,
+      "checks": 10,
+      "samples": 497,
+      "loops": 0,
+      "moving": 266
+    },
+    "SEDAN_LE": {
+      "stalls": 0,
+      "checks": 12,
+      "samples": 307,
+      "loops": 0,
+      "moving": 252
+    },
+    "COUPE_LE": {
+      "stalls": 2,
+      "checks": 9,
+      "samples": 427,
+      "loops": 0,
+      "moving": 124
+    },
+    "MSP_LE": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 3,
+      "loops": 0,
+      "moving": 0
+    },
+    "PICKUP_TRUCK_CR": {
+      "stalls": 0,
+      "checks": 14,
+      "samples": 469,
+      "loops": 0,
+      "moving": 257
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "stalls": 0,
+      "checks": 12,
+      "samples": 299,
+      "loops": 0,
+      "moving": 187
+    },
+    "LIMO": {
+      "stalls": 0,
+      "checks": 2,
+      "samples": 296,
+      "loops": 0,
+      "moving": 116
+    },
+    "MSP_CR": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 33,
+      "loops": 0,
+      "moving": 0
+    },
+    "EXOTIC_LE": {
+      "stalls": 0,
+      "checks": 16,
+      "samples": 326,
+      "loops": 0,
+      "moving": 257
+    },
+    "SUV_CR": {
+      "stalls": 5,
+      "checks": 17,
+      "samples": 746,
+      "loops": 0,
+      "moving": 349
+    },
+    "Infantry": {
+      "stalls": 18,
+      "checks": 732,
+      "samples": 9698,
+      "loops": 18,
+      "moving": 6593
+    },
+    "TRANSPORT_HELI_CR": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 856,
+      "loops": 0,
+      "moving": 792
+    },
+    "TRANSPORT_HELI_LE": {
+      "stalls": 0,
+      "checks": 0,
+      "samples": 120,
+      "loops": 0,
+      "moving": 106
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "stalls": 0,
+      "checks": 5,
+      "samples": 132,
+      "loops": 0,
+      "moving": 103
+    },
+    "COUPE_CR": {
+      "stalls": 0,
+      "checks": 19,
+      "samples": 331,
+      "loops": 2,
+      "moving": 216
+    },
+    "PICKUP_TRUCK_LE": {
+      "stalls": 0,
+      "checks": 20,
+      "samples": 557,
+      "loops": 0,
+      "moving": 518
+    }
+  }
+}

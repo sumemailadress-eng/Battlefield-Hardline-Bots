@@ -1,0 +1,20 @@
+{
+  "map": "mp_glades",
+  "mode": "Hostage0",
+  "slot": 6,
+  "phase": "Validate",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "moving": 134,
+      "checks": 2,
+      "samples": 198,
+      "stalls": 0,
+      "loops": 0
+    }
+  }
+}

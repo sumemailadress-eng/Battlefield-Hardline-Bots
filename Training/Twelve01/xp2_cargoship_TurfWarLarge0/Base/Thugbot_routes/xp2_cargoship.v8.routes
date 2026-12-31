@@ -1,0 +1,11 @@
+# Thugbot routes for xp2_cargoship_SquadHeist0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 2 -54.5 70.2 -238.4 10
+spawn 1 -32.4 76.7 -92.4 4
+spawn 2 -150.0 75.9 -134.4 6
+spawn 1 -145.7 68.7 -245.9 10
+spawn 2 -147.7 78.9 -128.1 2
+spawn 2 -15.7 76.2 -204.9 1
+spawn 1 -29.5 84.3 30.7 5
+spawn 2 -38.7 76.6 -105.4 2
+spawn 1 -56.5 76.7 -37.7 4
+spawn 1 -41.0 70.5 -136.5 1

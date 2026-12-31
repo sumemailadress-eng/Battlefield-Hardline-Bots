@@ -1,0 +1,24 @@
+﻿{
+    "level":  "mp_downtown_TurfWarLarge0",
+    "decision":  "Insufficient evidence",
+    "baseline":  {
+                     "passes":  1,
+                     "seconds":  20,
+                     "frames":  13,
+                     "windows":  29,
+                     "failures":  0,
+                     "rate":  0,
+                     "coverage":  1
+                 },
+    "validation":  {
+                       "passes":  1,
+                       "seconds":  21,
+                       "frames":  13,
+                       "windows":  53,
+                       "failures":  4,
+                       "rate":  0.075471698113207544,
+                       "coverage":  1
+                   },
+    "original":  "147A8C72E5D98B6E85350CD83D13F0C4BBE76C213CAB3D0901A0381DA9586110",
+    "candidate":  "3A5B8814C0AEC228D308C8B1F739ACBB9ECD4795140ECEE5323F99D07E590DB9"
+}

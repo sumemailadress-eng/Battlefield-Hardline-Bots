@@ -1,0 +1,114 @@
+{
+  "cells": 1118,
+  "team1": 6429,
+  "team2": 6068,
+  "map": "mp_glades",
+  "mode": "TurfWarLarge0",
+  "slot": 6,
+  "phase": "Baseline",
+  "rep": 4,
+  "bots": 63,
+  "frames": 207,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "COUPE_LE": {
+      "moving": 38,
+      "samples": 127,
+      "checks": 3,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SEDAN_CR": {
+      "moving": 396,
+      "samples": 496,
+      "checks": 14,
+      "stalls": 0,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "moving": 20,
+      "samples": 28,
+      "checks": 2,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SEDAN_LE": {
+      "moving": 407,
+      "samples": 690,
+      "checks": 16,
+      "stalls": 0,
+      "loops": 1
+    },
+    "SUV_LE": {
+      "moving": 375,
+      "samples": 437,
+      "checks": 17,
+      "stalls": 0,
+      "loops": 0
+    },
+    "AirBoat_test2": {
+      "moving": 0,
+      "samples": 15,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_CR": {
+      "moving": 80,
+      "samples": 83,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "COUPE_CR": {
+      "moving": 251,
+      "samples": 330,
+      "checks": 10,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SUV_CR": {
+      "moving": 561,
+      "samples": 727,
+      "checks": 17,
+      "stalls": 0,
+      "loops": 1
+    },
+    "CAT_LE": {
+      "moving": 0,
+      "samples": 3,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "UTILITY_VAN": {
+      "moving": 54,
+      "samples": 95,
+      "checks": 2,
+      "stalls": 0,
+      "loops": 0
+    },
+    "CAT_CR": {
+      "moving": 0,
+      "samples": 6,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "Infantry": {
+      "moving": 7567,
+      "samples": 9435,
+      "checks": 956,
+      "stalls": 8,
+      "loops": 16
+    },
+    "ATTACK_HELI_LE": {
+      "moving": 13,
+      "samples": 25,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    }
+  }
+}

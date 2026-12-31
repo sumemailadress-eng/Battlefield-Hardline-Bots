@@ -1,0 +1,121 @@
+{
+  "cells": 1114,
+  "team1": 7582,
+  "team2": 7225,
+  "map": "xp2_coastal",
+  "mode": "TurfWarLarge0",
+  "slot": 3,
+  "phase": "Validate",
+  "rep": 2,
+  "bots": 63,
+  "frames": 253,
+  "moved": 63,
+  "seconds": 301,
+  "classes": {
+    "MSP_LE": {
+      "moving": 0,
+      "samples": 5,
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0
+    },
+    "COUPE_LE": {
+      "moving": 208,
+      "samples": 270,
+      "checks": 12,
+      "loops": 0,
+      "stalls": 0
+    },
+    "PICKUP_TRUCK_LE": {
+      "moving": 713,
+      "samples": 1059,
+      "checks": 21,
+      "loops": 1,
+      "stalls": 0
+    },
+    "UTILITY_VAN": {
+      "moving": 32,
+      "samples": 72,
+      "checks": 4,
+      "loops": 0,
+      "stalls": 0
+    },
+    "SUV_CR": {
+      "moving": 262,
+      "samples": 524,
+      "checks": 13,
+      "loops": 0,
+      "stalls": 5
+    },
+    "SUV_LE": {
+      "moving": 92,
+      "samples": 396,
+      "checks": 2,
+      "loops": 0,
+      "stalls": 0
+    },
+    "PICKUP_TRUCK_CR": {
+      "moving": 605,
+      "samples": 891,
+      "checks": 25,
+      "loops": 1,
+      "stalls": 2
+    },
+    "MSP_CR": {
+      "moving": 0,
+      "samples": 30,
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0
+    },
+    "COUPE_CR": {
+      "moving": 221,
+      "samples": 314,
+      "checks": 12,
+      "loops": 0,
+      "stalls": 0
+    },
+    "SCOUT_HELI_LE": {
+      "moving": 329,
+      "samples": 335,
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0
+    },
+    "SCOUT_HELI_CR": {
+      "moving": 160,
+      "samples": 164,
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "moving": 118,
+      "samples": 162,
+      "checks": 10,
+      "loops": 0,
+      "stalls": 0
+    },
+    "Infantry": {
+      "moving": 6920,
+      "samples": 9850,
+      "checks": 833,
+      "loops": 17,
+      "stalls": 19
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "moving": 382,
+      "samples": 551,
+      "checks": 18,
+      "loops": 0,
+      "stalls": 2
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "moving": 164,
+      "samples": 184,
+      "checks": 8,
+      "loops": 0,
+      "stalls": 0
+    }
+  }
+}

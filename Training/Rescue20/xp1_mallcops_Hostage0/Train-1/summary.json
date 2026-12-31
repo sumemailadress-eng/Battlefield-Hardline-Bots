@@ -1,0 +1,20 @@
+{
+  "map": "xp1_mallcops",
+  "mode": "Hostage0",
+  "slot": 10,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 22,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "loops": 0,
+      "samples": 197,
+      "checks": 0,
+      "stalls": 0,
+      "moving": 121
+    }
+  }
+}

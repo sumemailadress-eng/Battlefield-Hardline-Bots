@@ -1,0 +1,128 @@
+{
+  "cells": 1033,
+  "team1": 6886,
+  "team2": 6615,
+  "map": "xp4_cemetery",
+  "mode": "TurfWarLarge0",
+  "slot": 2,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 230,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "OFFROAD_MOTORCYCLE_CR": {
+      "moving": 105,
+      "loops": 0,
+      "checks": 5,
+      "samples": 154,
+      "stalls": 0
+    },
+    "SCOUT_HELI_LE": {
+      "moving": 364,
+      "loops": 0,
+      "checks": 0,
+      "samples": 460,
+      "stalls": 0
+    },
+    "MSP_CR": {
+      "moving": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 39,
+      "stalls": 0
+    },
+    "SEDAN_LE": {
+      "moving": 335,
+      "loops": 0,
+      "checks": 13,
+      "samples": 518,
+      "stalls": 0
+    },
+    "MSP_LE": {
+      "moving": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 14,
+      "stalls": 0
+    },
+    "SUV_LE": {
+      "moving": 292,
+      "loops": 0,
+      "checks": 16,
+      "samples": 439,
+      "stalls": 0
+    },
+    "COUPE_LE": {
+      "moving": 123,
+      "loops": 0,
+      "checks": 10,
+      "samples": 228,
+      "stalls": 0
+    },
+    "SEDAN_CR": {
+      "moving": 42,
+      "loops": 0,
+      "checks": 3,
+      "samples": 500,
+      "stalls": 2
+    },
+    "Infantry": {
+      "moving": 5406,
+      "loops": 10,
+      "checks": 558,
+      "samples": 7694,
+      "stalls": 18
+    },
+    "PICKUP_TRUCK_CR": {
+      "moving": 375,
+      "loops": 1,
+      "checks": 23,
+      "samples": 626,
+      "stalls": 5
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "moving": 123,
+      "loops": 0,
+      "checks": 7,
+      "samples": 143,
+      "stalls": 0
+    },
+    "HEARSE": {
+      "moving": 305,
+      "loops": 1,
+      "checks": 16,
+      "samples": 417,
+      "stalls": 0
+    },
+    "COUPE_CR": {
+      "moving": 59,
+      "loops": 0,
+      "checks": 4,
+      "samples": 120,
+      "stalls": 0
+    },
+    "SUV_CR": {
+      "moving": 187,
+      "loops": 0,
+      "checks": 10,
+      "samples": 249,
+      "stalls": 0
+    },
+    "PICKUP_TRUCK_LE": {
+      "moving": 445,
+      "loops": 0,
+      "checks": 23,
+      "samples": 980,
+      "stalls": 2
+    },
+    "SCOUT_HELI_CR": {
+      "moving": 736,
+      "loops": 0,
+      "checks": 0,
+      "samples": 920,
+      "stalls": 0
+    }
+  }
+}

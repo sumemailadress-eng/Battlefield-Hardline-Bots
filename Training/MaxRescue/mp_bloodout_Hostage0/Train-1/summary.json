@@ -1,0 +1,20 @@
+{
+  "map": "mp_bloodout",
+  "mode": "Hostage0",
+  "slot": 2,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 96,
+  "moved": 9,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "checks": 0,
+      "stalls": 0,
+      "samples": 781,
+      "moving": 478,
+      "loops": 0
+    }
+  }
+}

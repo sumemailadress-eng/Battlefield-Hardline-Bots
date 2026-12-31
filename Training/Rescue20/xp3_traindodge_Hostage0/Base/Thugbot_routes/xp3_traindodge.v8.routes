@@ -1,0 +1,4 @@
+# Thugbot routes for xp3_traindodge_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 1 -21.7 120.9 -178.8 10
+spawn 2 -38.9 116.4 -74.3 3
+spawn 2 -64.3 122.8 -68.9 3

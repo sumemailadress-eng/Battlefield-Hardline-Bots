@@ -1,0 +1,20 @@
+{
+  "map": "mp_growhouse",
+  "mode": "TurfWarLarge0",
+  "slot": 9,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 52,
+  "moved": 63,
+  "seconds": 80,
+  "classes": {
+    "Infantry": {
+      "samples": 2870,
+      "loops": 9,
+      "stalls": 1,
+      "moving": 2224,
+      "checks": 294
+    }
+  }
+}

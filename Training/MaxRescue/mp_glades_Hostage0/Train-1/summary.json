@@ -1,0 +1,20 @@
+{
+  "map": "mp_glades",
+  "mode": "Hostage0",
+  "slot": 6,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 97,
+  "moved": 9,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "stalls": 0,
+      "loops": 0,
+      "samples": 549,
+      "checks": 3,
+      "moving": 249
+    }
+  }
+}

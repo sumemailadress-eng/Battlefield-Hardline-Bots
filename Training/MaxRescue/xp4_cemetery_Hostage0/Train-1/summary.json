@@ -1,0 +1,20 @@
+{
+  "map": "xp4_cemetery",
+  "mode": "Hostage0",
+  "slot": 25,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 97,
+  "moved": 9,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "stalls": 0,
+      "checks": 1,
+      "moving": 388,
+      "loops": 0,
+      "samples": 733
+    }
+  }
+}

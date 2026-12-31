@@ -1,0 +1,4 @@
+# Thugbot routes for xp3_cistern02_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 1 0.5 63.5 -122.6 10
+spawn 2 -1.6 62.1 22.8 5
+spawn 2 -21.4 65.3 22.4 2

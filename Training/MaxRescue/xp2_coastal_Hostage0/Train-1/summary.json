@@ -1,0 +1,20 @@
+{
+  "map": "xp2_coastal",
+  "mode": "Hostage0",
+  "slot": 16,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 96,
+  "moved": 9,
+  "seconds": 97,
+  "classes": {
+    "Infantry": {
+      "checks": 6,
+      "samples": 757,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 519
+    }
+  }
+}

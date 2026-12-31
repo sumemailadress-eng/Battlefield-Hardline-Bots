@@ -1,0 +1,20 @@
+{
+  "map": "xp25_sawmill",
+  "mode": "Hostage0",
+  "slot": 19,
+  "phase": "Validate",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "moving": 142,
+      "loops": 0,
+      "checks": 0,
+      "stalls": 0,
+      "samples": 195
+    }
+  }
+}

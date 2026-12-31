@@ -1,0 +1,107 @@
+{
+  "cells": 906,
+  "team1": 7556,
+  "team2": 7088,
+  "map": "mp_eastside",
+  "mode": "TurfWarLarge0",
+  "slot": 5,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 246,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "COUPE_LE": {
+      "loops": 1,
+      "checks": 15,
+      "samples": 441,
+      "stalls": 0,
+      "moving": 222
+    },
+    "TRANSPORT_HELI_CR": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 583,
+      "stalls": 0,
+      "moving": 549
+    },
+    "SUV_CR": {
+      "loops": 0,
+      "checks": 11,
+      "samples": 541,
+      "stalls": 1,
+      "moving": 309
+    },
+    "SUV_LE": {
+      "loops": 0,
+      "checks": 16,
+      "samples": 773,
+      "stalls": 0,
+      "moving": 538
+    },
+    "MSP_CR": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 13,
+      "stalls": 0,
+      "moving": 0
+    },
+    "Infantry": {
+      "loops": 7,
+      "checks": 602,
+      "samples": 9629,
+      "stalls": 23,
+      "moving": 5806
+    },
+    "MSP_LE": {
+      "loops": 0,
+      "checks": 0,
+      "samples": 8,
+      "stalls": 0,
+      "moving": 0
+    },
+    "SEDAN_CR": {
+      "loops": 0,
+      "checks": 20,
+      "samples": 971,
+      "stalls": 0,
+      "moving": 701
+    },
+    "COUPE_CR": {
+      "loops": 0,
+      "checks": 6,
+      "samples": 305,
+      "stalls": 0,
+      "moving": 164
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "loops": 0,
+      "checks": 8,
+      "samples": 165,
+      "stalls": 0,
+      "moving": 144
+    },
+    "SEDAN_LE": {
+      "loops": 1,
+      "checks": 16,
+      "samples": 658,
+      "stalls": 0,
+      "moving": 484
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "loops": 1,
+      "checks": 6,
+      "samples": 216,
+      "stalls": 0,
+      "moving": 146
+    },
+    "UTILITY_VAN": {
+      "loops": 1,
+      "checks": 20,
+      "samples": 341,
+      "stalls": 0,
+      "moving": 246
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "level": "mp_bank_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 24,
+    "frames": 25,
+    "windows": 8,
+    "failures": 1,
+    "rate": 0.125,
+    "coverage": 0.8888888888888888
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 25,
+    "frames": 25,
+    "windows": 7,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "1EFD4FD68D5740EB730461F3D32E88DD488E7A862056129EEE7E443B745DC48C",
+  "candidate": "B76021E296D15589F1A92D54107523C187628A22C52A8CF1FD5E53710D62D00B"
+}

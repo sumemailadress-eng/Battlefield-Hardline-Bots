@@ -1,0 +1,24 @@
+{
+  "level": "xp3_cistern02_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 23,
+    "frames": 24,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "44A94291CC7B0B4D0170D67D4E643FC1EE6016C6A9BEC195E093E6F087920445",
+  "candidate": "6F497411DC3E1C9F0C1D16C91823C34A7B2C450B2875444D99AFFBE5C6C677D4"
+}

@@ -1,0 +1,121 @@
+{
+  "cells": 920,
+  "team1": 5708,
+  "team2": 5730,
+  "map": "xp2_coastal",
+  "mode": "TurfWarLarge0",
+  "slot": 11,
+  "phase": "Train",
+  "rep": 2,
+  "bots": 63,
+  "frames": 196,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "PICKUP_TRUCK_CR": {
+      "samples": 768,
+      "stalls": 1,
+      "moving": 524,
+      "loops": 1,
+      "checks": 29
+    },
+    "Infantry": {
+      "samples": 7773,
+      "stalls": 27,
+      "moving": 5642,
+      "loops": 10,
+      "checks": 764
+    },
+    "SUV_LE": {
+      "samples": 340,
+      "stalls": 0,
+      "moving": 169,
+      "loops": 0,
+      "checks": 7
+    },
+    "COUPE_LE": {
+      "samples": 330,
+      "stalls": 0,
+      "moving": 195,
+      "loops": 0,
+      "checks": 14
+    },
+    "PICKUP_TRUCK_LE": {
+      "samples": 551,
+      "stalls": 0,
+      "moving": 391,
+      "loops": 0,
+      "checks": 19
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "samples": 272,
+      "stalls": 0,
+      "moving": 215,
+      "loops": 0,
+      "checks": 13
+    },
+    "SCOUT_HELI_CR": {
+      "samples": 296,
+      "stalls": 0,
+      "moving": 292,
+      "loops": 0,
+      "checks": 0
+    },
+    "MSP_LE": {
+      "samples": 25,
+      "stalls": 0,
+      "moving": 0,
+      "loops": 0,
+      "checks": 0
+    },
+    "UTILITY_VAN": {
+      "samples": 307,
+      "stalls": 0,
+      "moving": 147,
+      "loops": 1,
+      "checks": 7
+    },
+    "SUV_CR": {
+      "samples": 65,
+      "stalls": 0,
+      "moving": 37,
+      "loops": 0,
+      "checks": 5
+    },
+    "MSP_CR": {
+      "samples": 2,
+      "stalls": 0,
+      "moving": 0,
+      "loops": 0,
+      "checks": 0
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "samples": 105,
+      "stalls": 0,
+      "moving": 88,
+      "loops": 0,
+      "checks": 7
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "samples": 397,
+      "stalls": 15,
+      "moving": 112,
+      "loops": 0,
+      "checks": 23
+    },
+    "SCOUT_HELI_LE": {
+      "samples": 67,
+      "stalls": 0,
+      "moving": 65,
+      "loops": 0,
+      "checks": 0
+    },
+    "COUPE_CR": {
+      "samples": 140,
+      "stalls": 0,
+      "moving": 108,
+      "loops": 0,
+      "checks": 8
+    }
+  }
+}

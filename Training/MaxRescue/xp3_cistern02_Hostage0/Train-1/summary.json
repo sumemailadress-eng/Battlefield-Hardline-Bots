@@ -1,0 +1,20 @@
+{
+  "map": "xp3_cistern02",
+  "mode": "Hostage0",
+  "slot": 21,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 97,
+  "moved": 9,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "loops": 1,
+      "samples": 586,
+      "moving": 413,
+      "checks": 8,
+      "stalls": 0
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "level": "xp3_cistern02_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 722,
+    "windows": 3562,
+    "failures": 269,
+    "rate": 0.0755193711398091,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 625,
+    "windows": 3652,
+    "failures": 268,
+    "rate": 0.07338444687842278,
+    "coverage": 1
+  },
+  "original": "44A94291CC7B0B4D0170D67D4E643FC1EE6016C6A9BEC195E093E6F087920445",
+  "candidate": "DC46F3799372814B4F66E9F97E4FA2D8AC84F675495E2DB36304D4CD32646932"
+}

@@ -1,0 +1,24 @@
+{
+  "level": "mp_offshore_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 698,
+    "windows": 3400,
+    "failures": 172,
+    "rate": 0.05058823529411765,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 580,
+    "windows": 2934,
+    "failures": 156,
+    "rate": 0.053169734151329244,
+    "coverage": 1
+  },
+  "original": "F9E3F0999390922183563FFA2BD8AB3890DC034294B5B0F8617FD90107D46842",
+  "candidate": "852C0CB0F19A4F00FE335443C13C8F290DCB9EECF261331D9CC97A0B2B120454"
+}

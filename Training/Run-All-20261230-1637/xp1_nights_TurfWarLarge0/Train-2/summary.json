@@ -1,0 +1,44 @@
+{
+  "cells": 382,
+  "team1": 6231,
+  "team2": 6163,
+  "map": "xp1_nights",
+  "mode": "TurfWarLarge0",
+  "slot": 11,
+  "phase": "Train",
+  "rep": 2,
+  "bots": 63,
+  "frames": 217,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "MSP_CR": {
+      "checks": 0,
+      "samples": 16,
+      "stalls": 0,
+      "moving": 0,
+      "loops": 0
+    },
+    "Infantry": {
+      "checks": 1208,
+      "samples": 11337,
+      "stalls": 35,
+      "moving": 9000,
+      "loops": 26
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "samples": 17,
+      "stalls": 0,
+      "moving": 0,
+      "loops": 0
+    },
+    "UTILITY_VAN": {
+      "checks": 26,
+      "samples": 1024,
+      "stalls": 2,
+      "moving": 569,
+      "loops": 1
+    }
+  }
+}

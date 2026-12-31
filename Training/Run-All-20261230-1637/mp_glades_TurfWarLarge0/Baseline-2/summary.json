@@ -1,0 +1,128 @@
+{
+  "cells": 1159,
+  "team1": 7209,
+  "team2": 6829,
+  "map": "mp_glades",
+  "mode": "TurfWarLarge0",
+  "slot": 6,
+  "phase": "Baseline",
+  "rep": 2,
+  "bots": 63,
+  "frames": 234,
+  "moved": 63,
+  "seconds": 301,
+  "classes": {
+    "COUPE_LE": {
+      "moving": 179,
+      "samples": 315,
+      "checks": 17,
+      "stalls": 2,
+      "loops": 1
+    },
+    "SEDAN_CR": {
+      "moving": 600,
+      "samples": 749,
+      "checks": 17,
+      "stalls": 0,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_LE": {
+      "moving": 85,
+      "samples": 88,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "moving": 20,
+      "samples": 41,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SEDAN_LE": {
+      "moving": 163,
+      "samples": 288,
+      "checks": 7,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SUV_LE": {
+      "moving": 561,
+      "samples": 755,
+      "checks": 18,
+      "stalls": 1,
+      "loops": 0
+    },
+    "AirBoat_test2": {
+      "moving": 0,
+      "samples": 39,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "moving": 11,
+      "samples": 13,
+      "checks": 1,
+      "stalls": 0,
+      "loops": 0
+    },
+    "COUPE_CR": {
+      "moving": 102,
+      "samples": 169,
+      "checks": 4,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SUV_CR": {
+      "moving": 465,
+      "samples": 560,
+      "checks": 15,
+      "stalls": 0,
+      "loops": 0
+    },
+    "CAT_LE": {
+      "moving": 0,
+      "samples": 5,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "UTILITY_VAN": {
+      "moving": 18,
+      "samples": 25,
+      "checks": 2,
+      "stalls": 0,
+      "loops": 1
+    },
+    "TRANSPORT_HELI_CR": {
+      "moving": 7,
+      "samples": 9,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "CAT_CR": {
+      "moving": 0,
+      "samples": 5,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "Infantry": {
+      "moving": 8657,
+      "samples": 10837,
+      "checks": 1112,
+      "stalls": 15,
+      "loops": 31
+    },
+    "ATTACK_HELI_LE": {
+      "moving": 123,
+      "samples": 140,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    }
+  }
+}

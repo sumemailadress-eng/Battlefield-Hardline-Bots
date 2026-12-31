@@ -1,0 +1,128 @@
+{
+  "cells": 1029,
+  "team1": 7546,
+  "team2": 7221,
+  "map": "xp25_sawmill",
+  "mode": "TurfWarLarge0",
+  "slot": 5,
+  "phase": "Validate",
+  "rep": 2,
+  "bots": 63,
+  "frames": 260,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "OFFROAD_MOTORCYCLE_CR": {
+      "loops": 1,
+      "checks": 20,
+      "moving": 304,
+      "stalls": 0,
+      "samples": 374
+    },
+    "ATTACK_HELI_LE": {
+      "loops": 0,
+      "checks": 0,
+      "moving": 38,
+      "stalls": 0,
+      "samples": 53
+    },
+    "SEDAN_CR": {
+      "loops": 0,
+      "checks": 24,
+      "moving": 790,
+      "stalls": 0,
+      "samples": 906
+    },
+    "PICKUP_TRUCK_CR": {
+      "loops": 0,
+      "checks": 3,
+      "moving": 164,
+      "stalls": 0,
+      "samples": 513
+    },
+    "MSP_CR": {
+      "loops": 0,
+      "checks": 0,
+      "moving": 0,
+      "stalls": 0,
+      "samples": 22
+    },
+    "SEDAN_LE": {
+      "loops": 0,
+      "checks": 15,
+      "moving": 437,
+      "stalls": 0,
+      "samples": 600
+    },
+    "MSP_LE": {
+      "loops": 0,
+      "checks": 0,
+      "moving": 0,
+      "stalls": 0,
+      "samples": 10
+    },
+    "PICKUP_TRUCK_LE": {
+      "loops": 0,
+      "checks": 12,
+      "moving": 283,
+      "stalls": 0,
+      "samples": 341
+    },
+    "SUV_CR": {
+      "loops": 0,
+      "checks": 10,
+      "moving": 147,
+      "stalls": 1,
+      "samples": 296
+    },
+    "CAT_LE": {
+      "loops": 0,
+      "checks": 0,
+      "moving": 0,
+      "stalls": 0,
+      "samples": 22
+    },
+    "UTILITY_VAN": {
+      "loops": 0,
+      "checks": 8,
+      "moving": 88,
+      "stalls": 3,
+      "samples": 268
+    },
+    "CAT_CR": {
+      "loops": 0,
+      "checks": 0,
+      "moving": 0,
+      "stalls": 0,
+      "samples": 22
+    },
+    "SUV_LE": {
+      "loops": 0,
+      "checks": 24,
+      "moving": 492,
+      "stalls": 4,
+      "samples": 750
+    },
+    "ATTACK_HELI_CR": {
+      "loops": 0,
+      "checks": 0,
+      "moving": 70,
+      "stalls": 0,
+      "samples": 76
+    },
+    "Infantry": {
+      "loops": 7,
+      "checks": 853,
+      "moving": 8116,
+      "stalls": 5,
+      "samples": 10266
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "loops": 0,
+      "checks": 15,
+      "moving": 221,
+      "stalls": 0,
+      "samples": 248
+    }
+  }
+}

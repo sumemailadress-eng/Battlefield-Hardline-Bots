@@ -1,0 +1,104 @@
+{
+  "map": "xp1_sawmill",
+  "mode": "TurfWarLarge0",
+  "slot": 14,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 38,
+  "moved": 63,
+  "seconds": 55,
+  "classes": {
+    "SEDAN_CR": {
+      "checks": 5,
+      "stalls": 0,
+      "moving": 132,
+      "samples": 152,
+      "loops": 0
+    },
+    "SEDAN_LE": {
+      "checks": 3,
+      "stalls": 0,
+      "moving": 94,
+      "samples": 120,
+      "loops": 0
+    },
+    "SUV_LE": {
+      "checks": 4,
+      "stalls": 0,
+      "moving": 120,
+      "samples": 148,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "checks": 6,
+      "stalls": 2,
+      "moving": 48,
+      "samples": 152,
+      "loops": 0
+    },
+    "CAT_LE": {
+      "checks": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 1,
+      "loops": 0
+    },
+    "COUPE_LE": {
+      "checks": 2,
+      "stalls": 0,
+      "moving": 21,
+      "samples": 23,
+      "loops": 0
+    },
+    "CAT_CR": {
+      "checks": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 1,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "checks": 7,
+      "stalls": 0,
+      "moving": 90,
+      "samples": 119,
+      "loops": 0
+    },
+    "COUPE_CR": {
+      "checks": 1,
+      "stalls": 0,
+      "moving": 24,
+      "samples": 76,
+      "loops": 0
+    },
+    "MSP_CR": {
+      "checks": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 1,
+      "loops": 0
+    },
+    "SUV_CR": {
+      "checks": 4,
+      "stalls": 0,
+      "moving": 73,
+      "samples": 85,
+      "loops": 0
+    },
+    "Infantry": {
+      "checks": 159,
+      "stalls": 0,
+      "moving": 1227,
+      "samples": 1500,
+      "loops": 0
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 5,
+      "loops": 0
+    }
+  }
+}

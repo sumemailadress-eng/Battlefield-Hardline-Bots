@@ -1,0 +1,24 @@
+{
+  "level": "xp25_bank_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 3,
+    "failures": 1,
+    "rate": 0.3333333333333333,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "DAC55451DDE6F569A5BE77C3A86FC3DAB6EC44D9506CA47F0DB8D9250B53D7F6",
+  "candidate": "4E6B316CA22F4EB61A1E4F62474D70F8C9F640599DE7BBCBDAAF4222C12BBC14"
+}

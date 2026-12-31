@@ -234,7 +234,7 @@ static void h_inputCopy(void *dst, void *src)
     if (g_drive != DRIVE_OFF) {
         unsigned btn = g_testButtons;
         float pitch = g_testPitch, roll = 0, yaw = g_testYaw, thr = 0;
-        int heliOwns = 0;   // a flying pilot: pitch, yaw and roll go in every frame, zero too (earlier development code: an untracked axis holds its last level)
+        int heliOwns = 0;   // a flying pilot: pitch, yaw and roll go in every frame, zero too (earlier prototype: an untracked axis holds its last level)
         if (g_drive == DRIVE_PLAY) {
             unsigned b = 0; float p = 0, r = 0, y = 0, th = 0;
             int rc = brain_buttons((char *)dst - 0x10, &b, &p, &r, &y, &th);
@@ -506,7 +506,7 @@ static volatile LONG g_ctfScanDo;   // "ctfscan" (run on the game thread in brai
 
 // "players": every pseudo-player's ServerPlayer (0x2000 bytes each) to Thugbot_players.bin, to find fields such as
 // the team by comparing against RCON's listPlayers.
-static volatile LONG g_playersDump, g_botsDump, g_combatDump, g_iniReload, g_doorsDump;
+static volatile LONG g_trainingSave, g_playersDump, g_botsDump, g_combatDump, g_iniReload, g_doorsDump;
 // "yawtest": can a soldier's heading be set by writing it (instead of turn input)? For the soldiers whose turn input is
 // ignored. Logs the yaw field, the rotation row heading and the walking direction while it writes.
 static volatile int g_yawTestBot, g_yawTestFrames; static volatile float g_yawTestVal;
@@ -637,8 +637,8 @@ static void perf_dump(void)
     g_jitterTurn = g_jitterStrafe = g_jitterTurnFight = g_jitterSteer = 0;
     g_perfSum = g_perfMax = 0; g_perfFrames = g_perfRays = g_perfRaysMax = 0; memset(g_perfPart, 0, sizeof g_perfPart);
 }
-// (earlier development code port 2026-11-12, the tester: "make sure ThugBot doesn't have this issue" - none of ThugBot's 155 logged level loads had it; this is a guard.)
-// (earlier development code, the tester 2026-11-12: "Dawnbreaker / Hammerhead - no vehicles were used, I drew routes!") The sequencer's level name is sometimes another map's:
+// (earlier prototype port 2026-11-12, the tester: "make sure ThugBot doesn't have this issue" - none of ThugBot's 155 logged level loads had it; this is a guard.)
+// (earlier prototype, the tester 2026-11-12: "Dawnbreaker / Hammerhead - no vehicles were used, I drew routes!") The sequencer's level name is sometimes another map's:
 // at 16:50 the server ran Dawnbreaker (MP_Tremors - its flags) while the key said XP4_SubBase, so Hammerhead's grid, routes and learned data
 // were used - and saved back - on Dawnbreaker (XP4_SubBase.v8.routes holds Tremors' flags, MP_Damage holds Hammerhead's ...). Check: once
 // the flags are in, every saved routes file names its flags ("flag@x,z"); the map whose flags fit these best (all found, fewest extra) is
@@ -739,6 +739,17 @@ static void h_ppmUpdate(void *mgr, int a2, float dt)
     if (InterlockedExchange(&g_vehName, 0)) vehicles_names();
     if (InterlockedExchange(&g_groundProbe, 0)) ground_probe();
     if (InterlockedExchange(&g_perfDump, 0)) perf_dump();
+    // Run the training checkpoint on the simulation thread, between updates.
+    if (InterlockedExchange(&g_trainingSave, 0)) {
+        learn_save();
+        routes_save();
+        if(g_aimLearn) aimlearn_save();
+        FILE *done=fopen("Thugbot_checkpoint.tmp","w");
+        if(done){
+            fprintf(done,"%lu %s\n",(unsigned long)GetCurrentProcessId(),g_levelKey);
+            if(!fclose(done))MoveFileExA("Thugbot_checkpoint.tmp","Thugbot_checkpoint.ok",MOVEFILE_REPLACE_EXISTING);
+        }
+    }
     if (InterlockedExchange(&g_botsDump, 0)) { brain_dump(); damage_dump(); drive_dump(); }
     if (InterlockedExchange(&g_combatDump, 0)) combat_dump();
     if (InterlockedExchange(&g_iniReload, 0)) settings_load();
@@ -1018,6 +1029,7 @@ __declspec(dllexport) void thugbot_command(char *line)
     }
     else if (!strcmp(line, "ini")) InterlockedExchange(&g_iniReload, 1);
     else if (!strcmp(line, "forget engine")) { DeleteFileA("Thugbot_learned\\engine.txt"); H->log("engine: forgotten - restart the server to search again"); }
+    else if (!strcmp(line, "training-save")) InterlockedExchange(&g_trainingSave,1);
     else if (!strcmp(line, "learnsave")) learn_save();
     else if (!strncmp(line, "presshash ", 10)) { g_testHash = (unsigned)strtoul(line + 10, NULL, 16); H->log("presshash %#x", g_testHash); }
     else if (!strncmp(line, "learnroutes ", 12)) { g_learnRoutes = atoi(line + 12); H->log("learning mode %s", g_learnRoutes ? "on" : "off"); }

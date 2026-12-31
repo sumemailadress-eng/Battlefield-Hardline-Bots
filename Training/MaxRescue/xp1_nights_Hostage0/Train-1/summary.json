@@ -1,0 +1,20 @@
+{
+  "map": "xp1_nights",
+  "mode": "Hostage0",
+  "slot": 11,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 96,
+  "moved": 9,
+  "seconds": 97,
+  "classes": {
+    "Infantry": {
+      "samples": 655,
+      "checks": 3,
+      "moving": 315,
+      "loops": 0,
+      "stalls": 2
+    }
+  }
+}

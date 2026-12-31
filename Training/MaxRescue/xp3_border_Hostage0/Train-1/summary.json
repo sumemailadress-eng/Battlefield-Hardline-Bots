@@ -1,0 +1,20 @@
+{
+  "map": "xp3_border",
+  "mode": "Hostage0",
+  "slot": 20,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 96,
+  "moved": 9,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "loops": 2,
+      "samples": 791,
+      "moving": 489,
+      "checks": 6,
+      "stalls": 0
+    }
+  }
+}

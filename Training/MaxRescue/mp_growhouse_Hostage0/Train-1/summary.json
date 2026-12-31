@@ -1,0 +1,20 @@
+{
+  "map": "mp_growhouse",
+  "mode": "Hostage0",
+  "slot": 7,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 96,
+  "moved": 6,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "stalls": 0,
+      "checks": 1,
+      "loops": 0,
+      "samples": 698,
+      "moving": 278
+    }
+  }
+}

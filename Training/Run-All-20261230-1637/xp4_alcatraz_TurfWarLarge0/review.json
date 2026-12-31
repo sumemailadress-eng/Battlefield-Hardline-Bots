@@ -1,0 +1,24 @@
+{
+  "level": "xp4_alcatraz_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 685,
+    "windows": 3705,
+    "failures": 199,
+    "rate": 0.053711201079622135,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 654,
+    "windows": 3587,
+    "failures": 175,
+    "rate": 0.04878728742681907,
+    "coverage": 1
+  },
+  "original": "883686CA80D6AFEBA5D14F3FF448C7649E184FD97FC40DBCA65BA6137CD4B995",
+  "candidate": "4B84A28FD2F69D6D5195817209DD047DCA2CD88B849E6E44CB807A59F11F6359"
+}

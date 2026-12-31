@@ -1,0 +1,23 @@
+{
+  "cells": 360,
+  "team1": 6096,
+  "team2": 5722,
+  "map": "mp_bank",
+  "mode": "TurfWarLarge0",
+  "slot": 1,
+  "phase": "Baseline",
+  "rep": 2,
+  "bots": 63,
+  "frames": 231,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "samples": 11818,
+      "stalls": 12,
+      "loops": 34,
+      "moving": 9074,
+      "checks": 1110
+    }
+  }
+}

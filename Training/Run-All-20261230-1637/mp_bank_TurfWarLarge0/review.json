@@ -1,0 +1,24 @@
+{
+  "level": "mp_bank_TurfWarLarge0",
+  "decision": "Keep baseline",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 695,
+    "windows": 3221,
+    "failures": 184,
+    "rate": 0.05712511642347097,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 585,
+    "windows": 3241,
+    "failures": 202,
+    "rate": 0.06232644245603209,
+    "coverage": 1
+  },
+  "original": "1EFD4FD68D5740EB730461F3D32E88DD488E7A862056129EEE7E443B745DC48C",
+  "candidate": "CED45C47F76231C28C191DFE23B0A2681329D7BF91606F7D6891E158273232EF"
+}

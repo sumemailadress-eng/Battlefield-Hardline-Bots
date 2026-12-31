@@ -502,6 +502,7 @@ $xamlText = @'
             <TextBlock x:Name="TxtProfState" FontFamily="Consolas" FontSize="11" Foreground="#8A8A8A" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
             <TextBlock Text="TOOLS" Style="{StaticResource H}"/>
+            <Button x:Name="BtnTraining" Style="{StaticResource OBtn}" Content="TRAINING CENTRE" FontSize="12" Padding="4,5" ToolTip="Run several isolated Hardline maps and compare navigation results"/>
             <UniformGrid Columns="3">
               <Button x:Name="BtnLearned" Style="{StaticResource Btn}" Content="LEARNED MAP" FontSize="12" Padding="4,5"/>
               <Button x:Name="Btn3D" Style="{StaticResource Btn}" Content="3D MAP" FontSize="12" Padding="4,5"/>
@@ -630,7 +631,7 @@ function Find-Ctl([string]$name) { $win.FindName($name) }
 $ui = @{}
 foreach ($nm in 'GlowR', 'GlowB', 'LightR', 'LightW', 'LightB', 'TitleBox', 'TitleO', 'TitleB', 'TitleW', 'Slice1', 'Slice2', 'Sub', 'BtnBackStart', 'BtnBackStop', 'DotMysql', 'TxtMysql', 'DotWeb', 'TxtWeb', 'DotRedir', 'TxtRedir', 'DotEmu', 'TxtEmu',
     'SelTitle', 'SelMap', 'SelImg', 'SelName', 'SelPorts', 'SelStatus', 'BtnBotsDn', 'BtnBotsUp', 'TxtBots', 'ChkAutoBots', 'BotsCaption', 'BtnTixDn', 'BtnTixUp', 'TxtTix', 'ChkTicketUnranked', 'TicketScale','BtnBotsOn', 'BtnStart', 'BtnStop', 'BtnRestart', 'BtnRound', 'BtnNext', 'BtnVeh', 'BtnDiff', 'BtnAimLearn', 'BtnAimMax', 'BtnVehDmg', 'BtnBotChat', 'BtnBanter',
-    'TxtProfUser', 'TxtProfPass', 'BtnProfSave', 'TxtProfState', 'BtnLearned', 'Btn3D', 'BtnClassic', 'BtnCheckUpd', 'BtnUpdate', 'RotCount', 'RotTitle', 'LstRot', 'BtnPlay', 'BtnUp', 'BtnDown', 'BtnRowMode', 'BtnRemove', 'LstMaps', 'LstModes',
+    'TxtProfUser', 'TxtProfPass', 'BtnProfSave', 'TxtProfState', 'BtnTraining', 'BtnLearned', 'Btn3D', 'BtnClassic', 'BtnCheckUpd', 'BtnUpdate', 'RotCount', 'RotTitle', 'LstRot', 'BtnPlay', 'BtnUp', 'BtnDown', 'BtnRowMode', 'BtnRemove', 'LstMaps', 'LstModes',
     'BtnGitHub', 'BtnAdd', 'BtnAllMode', 'BtnFill', 'Log', 'TabServers', 'TabMaps', 'PageServers', 'PageMaps', 'BtnShow3D', 'LstReports', 'BtnMapReload', 'BtnMapBrowser', 'WebHost', 'WebMsg') { $ui[$nm] = Find-Ctl $nm }
 foreach ($n in 1..4) { foreach ($p in 'Card', 'CardImg', 'CardState', 'CardName', 'CardMap', 'CardPlayers', 'CardJoin') { $ui["$p$n"] = Find-Ctl "$p$n" } }
 
@@ -1459,6 +1460,11 @@ function Do-Update {
 $ui.BtnCheckUpd.Add_Click({ Safe { Say 'Checking GitHub for a newer release...'; [void](Check-Update) } })
 $ui.BtnUpdate.Add_Click({ Safe { Do-Update } })
 $ui.BtnGitHub.Add_Click({ Safe { Start-Process 'https://github.com/sumemailadress-eng/Battlefield-Hardline-Bots' } })
+$ui.BtnTraining.Add_Click({ Safe {
+    $panel=Join-Path $PSScriptRoot 'Thugbot-Training.ps1'
+    if(!(Test-Path $panel)){throw 'Training Centre is missing.'}
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -File ""$panel""" -WorkingDirectory $PSScriptRoot
+} })
 $ui.BtnClassic.Add_Click({ Safe { $p = Join-Path $PSScriptRoot 'Thugbot-Control.bat'; if (Test-Path $p) { Start-Process -FilePath $p -WorkingDirectory $PSScriptRoot } } })
 
 # Rotation edits apply to the selected server.

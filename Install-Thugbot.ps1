@@ -43,6 +43,14 @@ if (Test-Path $data) {
         $to = Join-Path $Server $d.Name; New-Item -ItemType Directory -Force $to | Out-Null
         foreach ($fi in Get-ChildItem $d.FullName -File) {
             $t = Join-Path $to $fi.Name
+            # Only seed the validated mode profile on its matching map baseline.
+            if ($d.Name -eq 'Thugbot_profiles') {
+                $baseFile = Join-Path $Server 'Thugbot_learned\xp2_museum02.v2.learn'
+                $shipped = Join-Path $data 'Thugbot_learned\xp2_museum02.v2.learn'
+                if ($fi.Name -ne 'xp2_museum02_TurfWarLarge0.v2.learn' -or (Test-Path $t) -or
+                    !(Test-Path $baseFile) -or (Get-FileHash -LiteralPath $baseFile).Hash -ne
+                    (Get-FileHash -LiteralPath $shipped).Hash) { continue }
+            }
             $old = Get-Item -LiteralPath $t -ErrorAction SilentlyContinue
             # Older builds could save an empty Downtown lift file when the cab was away.
             $emptyDowntownSeed = $old -and $old.Length -eq 0 -and $d.Name -eq 'Thugbot_learned' -and

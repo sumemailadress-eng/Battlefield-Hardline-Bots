@@ -1,0 +1,24 @@
+{
+  "level": "mp_bloodout_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 22,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 22,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "4D6EE9FBF3F1E44F2C668478405374B75FEC34721714D241C0DFFB61BB4AD93A",
+  "candidate": "4FE19BDDF2406AE0ACD0F9754FE73852D4D5BB6276D7A14D2254D1E7DAEADB80"
+}

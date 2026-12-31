@@ -1,0 +1,20 @@
+{
+  "map": "xp4_alcatraz",
+  "mode": "Hostage0",
+  "slot": 24,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 97,
+  "moved": 9,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "stalls": 0,
+      "samples": 687,
+      "loops": 0,
+      "checks": 12,
+      "moving": 387
+    }
+  }
+}

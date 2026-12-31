@@ -1,0 +1,58 @@
+{
+  "cells": 426,
+  "team1": 5120,
+  "team2": 5000,
+  "map": "xp4_chinatown",
+  "mode": "TurfWarLarge0",
+  "slot": 2,
+  "phase": "Baseline",
+  "rep": 1,
+  "bots": 63,
+  "frames": 192,
+  "moved": 63,
+  "seconds": 301,
+  "classes": {
+    "STREET_MOTORCYCLE_LE": {
+      "checks": 11,
+      "loops": 0,
+      "samples": 345,
+      "stalls": 0,
+      "moving": 205
+    },
+    "UTILITY_VAN": {
+      "checks": 29,
+      "loops": 0,
+      "samples": 1533,
+      "stalls": 1,
+      "moving": 775
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "checks": 15,
+      "loops": 0,
+      "samples": 386,
+      "stalls": 1,
+      "moving": 220
+    },
+    "Infantry": {
+      "checks": 781,
+      "loops": 6,
+      "samples": 7240,
+      "stalls": 8,
+      "moving": 5826
+    },
+    "SEDAN_CR": {
+      "checks": 5,
+      "loops": 0,
+      "samples": 211,
+      "stalls": 0,
+      "moving": 149
+    },
+    "SEDAN_LE": {
+      "checks": 11,
+      "loops": 0,
+      "samples": 405,
+      "stalls": 0,
+      "moving": 307
+    }
+  }
+}

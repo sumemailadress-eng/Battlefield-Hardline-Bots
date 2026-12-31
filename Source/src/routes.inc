@@ -340,10 +340,20 @@ static int routes_pick_approach(const float *pos, const float *target, float *pa
                 float spread = 1.0f + 0.5f * (float)(((g_routePickSeed * 2654435761u) ^ ((unsigned)i * 40503u)) % 1000) / 1000.0f;
                 if ((d * 2 + rest) * spread < bestCost) { bestCost = (d * 2 + rest) * spread; best = i; bestK = k; bestRev = rev; }
             }
-            if (best >= 0 && nc < 16) { cand[nc].cost = bestCost; cand[nc].r = best; cand[nc].k = bestK; cand[nc].rev = bestRev; nc++; }
+            if(best>=0){
+                bestCost+=nav_route_pressure(r->pts,rev?r->n-1-bestK:bestK,rev?0:r->n-1);
+                // Rank across the full file, including later flank variants.
+                int slot=nc;
+                if(nc==16){
+                    slot=0;
+                    for(int c=1;c<nc;c++)if(cand[c].cost>cand[slot].cost)slot=c;
+                    if(bestCost>=cand[slot].cost)continue;
+                }else nc++;
+                cand[slot].cost=bestCost;cand[slot].r=best;cand[slot].k=bestK;cand[slot].rev=bestRev;
+            }
         }
     }
-    // cheapest first; the first one we can walk onto in a straight line wins (at most 4 checked)
+    // cheapest first; the first one we can walk onto in a straight line wins (at most 8 checked)
     best = -1;
     for (int tries = 0; tries < 8 && best < 0; tries++) {
         int m = -1;
@@ -401,6 +411,7 @@ static int routes_far_join(const float *pos, const float *target, int *kOut, int
                 float d = dist2d(pos, r->pts[kk]);
                 if (d > 300 || fabsf(r->pts[kk][1] - pos[1]) > 6) continue;
                 float cost = d * 1.5f + rest;
+                if(cost<bestCost)cost+=nav_route_pressure(r->pts,kk,rev?0:r->n-1);
                 if (cost < bestCost && cost < dist2d(pos, target) * 2.5f + 40) { bestCost = cost; best = i; *kOut = k; *revOut = rev; memcpy(joinOut, r->pts[kk], 12); }
             }
         }

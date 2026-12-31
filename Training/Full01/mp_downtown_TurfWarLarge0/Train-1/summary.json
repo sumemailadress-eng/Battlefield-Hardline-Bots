@@ -1,0 +1,118 @@
+{
+  "map": "mp_downtown",
+  "mode": "TurfWarLarge0",
+  "slot": 4,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 94,
+  "moved": 63,
+  "seconds": 100,
+  "classes": {
+    "SEDAN_LE": {
+      "moving": 280,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 7,
+      "samples": 376
+    },
+    "Infantry": {
+      "moving": 2503,
+      "stalls": 2,
+      "loops": 3,
+      "checks": 259,
+      "samples": 3131
+    },
+    "CAT_LE": {
+      "moving": 0,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 3
+    },
+    "ATTACK_HELI_CR": {
+      "moving": 109,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 123
+    },
+    "SUV_CR": {
+      "moving": 234,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 9,
+      "samples": 280
+    },
+    "TRANSPORT_HELI_LE": {
+      "moving": 262,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 351
+    },
+    "SUV_LE": {
+      "moving": 276,
+      "stalls": 0,
+      "loops": 1,
+      "checks": 9,
+      "samples": 370
+    },
+    "CAT_CR": {
+      "moving": 0,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 7
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "moving": 154,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 8,
+      "samples": 166
+    },
+    "ATTACK_HELI_LE": {
+      "moving": 75,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 94
+    },
+    "MSP_CR": {
+      "moving": 0,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 0,
+      "samples": 3
+    },
+    "COUPE_CR": {
+      "moving": 143,
+      "stalls": 0,
+      "loops": 1,
+      "checks": 7,
+      "samples": 173
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "moving": 170,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 9,
+      "samples": 188
+    },
+    "COUPE_LE": {
+      "moving": 78,
+      "stalls": 2,
+      "loops": 1,
+      "checks": 8,
+      "samples": 188
+    },
+    "SEDAN_CR": {
+      "moving": 192,
+      "stalls": 4,
+      "loops": 0,
+      "checks": 9,
+      "samples": 376
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "cells": 1523,
+  "team1": 6070,
+  "team2": 6019,
+  "map": "mp_desert05",
+  "mode": "TurfWarLarge0",
+  "slot": 3,
+  "phase": "Train",
+  "rep": 3,
+  "bots": 63,
+  "frames": 203,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "SUV_LE": {
+      "checks": 15,
+      "samples": 491,
+      "loops": 1,
+      "moving": 433,
+      "stalls": 0
+    },
+    "ATTACK_HELI_LE": {
+      "checks": 0,
+      "samples": 123,
+      "loops": 0,
+      "moving": 108,
+      "stalls": 0
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "checks": 23,
+      "samples": 442,
+      "loops": 0,
+      "moving": 363,
+      "stalls": 0
+    },
+    "ATTACK_HELI_CR": {
+      "checks": 0,
+      "samples": 348,
+      "loops": 0,
+      "moving": 346,
+      "stalls": 0
+    },
+    "FUEL_TANKER": {
+      "checks": 4,
+      "samples": 114,
+      "loops": 0,
+      "moving": 60,
+      "stalls": 0
+    },
+    "SUV_CR": {
+      "checks": 18,
+      "samples": 512,
+      "loops": 0,
+      "moving": 393,
+      "stalls": 1
+    },
+    "SEDAN_LE": {
+      "checks": 6,
+      "samples": 103,
+      "loops": 0,
+      "moving": 78,
+      "stalls": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "checks": 24,
+      "samples": 291,
+      "loops": 0,
+      "moving": 248,
+      "stalls": 0
+    },
+    "COUPE_LE": {
+      "checks": 20,
+      "samples": 249,
+      "loops": 1,
+      "moving": 222,
+      "stalls": 0
+    },
+    "COUPE_CR": {
+      "checks": 11,
+      "samples": 194,
+      "loops": 0,
+      "moving": 154,
+      "stalls": 0
+    },
+    "TRANSPORT_HELI_LE": {
+      "checks": 0,
+      "samples": 336,
+      "loops": 0,
+      "moving": 302,
+      "stalls": 0
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "samples": 20,
+      "loops": 0,
+      "moving": 0,
+      "stalls": 0
+    },
+    "MSP_CR": {
+      "checks": 0,
+      "samples": 15,
+      "loops": 0,
+      "moving": 0,
+      "stalls": 0
+    },
+    "Infantry": {
+      "checks": 947,
+      "samples": 8851,
+      "loops": 10,
+      "moving": 6281,
+      "stalls": 32
+    }
+  }
+}

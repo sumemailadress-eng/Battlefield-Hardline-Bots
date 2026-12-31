@@ -1,0 +1,24 @@
+{
+  "level": "xp2_coastal_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 24,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 2,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "30FA0D6045FF1E7459E25195C01F97BBAC05E50F37B434D110A00FE3608DD2FA",
+  "candidate": "EDDBEE734A8226CF1D3A551B939F1036FFA825DB7FF0771722A573F77A1AFCBD"
+}

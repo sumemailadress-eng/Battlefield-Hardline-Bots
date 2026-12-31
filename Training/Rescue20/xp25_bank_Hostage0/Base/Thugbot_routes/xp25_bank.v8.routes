@@ -1,0 +1,3 @@
+# Thugbot routes for xp25_bank_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 2 63.2 72.0 -28.3 4
+spawn 1 -43.1 64.3 -38.2 5

@@ -1,0 +1,24 @@
+{
+  "level": "xp3_border_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 22,
+    "windows": 1,
+    "failures": 1,
+    "rate": 1,
+    "coverage": 1
+  },
+  "original": "05EC3605805D737B499483923333E824B898C8EACCC1078AD739DCB2B03A64A5",
+  "candidate": "6643E6B8DDE9B95F0CD4652E6086026A6C6C0C14415067134BEEFB785100637E"
+}

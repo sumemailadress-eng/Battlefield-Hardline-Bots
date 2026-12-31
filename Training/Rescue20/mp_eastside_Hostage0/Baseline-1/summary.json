@@ -1,0 +1,20 @@
+{
+  "map": "mp_eastside",
+  "mode": "Hostage0",
+  "slot": 5,
+  "phase": "Baseline",
+  "rep": 1,
+  "bots": 9,
+  "frames": 23,
+  "moved": 9,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "moving": 129,
+      "loops": 0,
+      "samples": 206,
+      "stalls": 0,
+      "checks": 4
+    }
+  }
+}

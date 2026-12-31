@@ -1,0 +1,24 @@
+{
+  "level": "mp_offshore_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 0,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "F9E3F0999390922183563FFA2BD8AB3890DC034294B5B0F8617FD90107D46842",
+  "candidate": "C4301E4DEB0A1F3FCFE4708CCC6D2EEB80B9AA6336A19C0539A90157C58122E6"
+}

@@ -1,0 +1,37 @@
+{
+  "cells": 618,
+  "team1": 6771,
+  "team2": 6292,
+  "map": "mp_hills",
+  "mode": "TurfWarLarge0",
+  "slot": 8,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 243,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "TRANSPORT_HELI_CR": {
+      "samples": 375,
+      "stalls": 0,
+      "loops": 0,
+      "checks": 0,
+      "moving": 344
+    },
+    "Infantry": {
+      "samples": 10363,
+      "stalls": 19,
+      "loops": 28,
+      "checks": 937,
+      "moving": 7211
+    },
+    "UTILITY_VAN": {
+      "samples": 2325,
+      "stalls": 4,
+      "loops": 3,
+      "checks": 67,
+      "moving": 1676
+    }
+  }
+}

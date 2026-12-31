@@ -1,0 +1,24 @@
+{
+  "level": "xp4_alcatraz_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 9,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 6,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "883686CA80D6AFEBA5D14F3FF448C7649E184FD97FC40DBCA65BA6137CD4B995",
+  "candidate": "02D8671C2E129E8747FAB1104DC5F5777999C83511B736FFDFD552F97C630365"
+}

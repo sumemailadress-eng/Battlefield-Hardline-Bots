@@ -1,0 +1,107 @@
+{
+  "cells": 1070,
+  "team1": 6258,
+  "team2": 6154,
+  "map": "mp_glades",
+  "mode": "TurfWarLarge0",
+  "slot": 6,
+  "phase": "Validate",
+  "rep": 4,
+  "bots": 63,
+  "frames": 205,
+  "moved": 63,
+  "seconds": 301,
+  "classes": {
+    "COUPE_LE": {
+      "moving": 94,
+      "samples": 119,
+      "checks": 4,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SEDAN_CR": {
+      "moving": 379,
+      "samples": 478,
+      "checks": 17,
+      "stalls": 0,
+      "loops": 0
+    },
+    "TRANSPORT_HELI_LE": {
+      "moving": 54,
+      "samples": 68,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "SEDAN_LE": {
+      "moving": 82,
+      "samples": 347,
+      "checks": 4,
+      "stalls": 0,
+      "loops": 1
+    },
+    "SUV_LE": {
+      "moving": 372,
+      "samples": 796,
+      "checks": 13,
+      "stalls": 0,
+      "loops": 0
+    },
+    "AirBoat_test2": {
+      "moving": 0,
+      "samples": 31,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "moving": 9,
+      "samples": 10,
+      "checks": 1,
+      "stalls": 0,
+      "loops": 0
+    },
+    "COUPE_CR": {
+      "moving": 137,
+      "samples": 164,
+      "checks": 11,
+      "stalls": 0,
+      "loops": 1
+    },
+    "SUV_CR": {
+      "moving": 257,
+      "samples": 324,
+      "checks": 12,
+      "stalls": 0,
+      "loops": 0
+    },
+    "UTILITY_VAN": {
+      "moving": 74,
+      "samples": 153,
+      "checks": 5,
+      "stalls": 0,
+      "loops": 1
+    },
+    "TRANSPORT_HELI_CR": {
+      "moving": 82,
+      "samples": 84,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    },
+    "Infantry": {
+      "moving": 7522,
+      "samples": 9768,
+      "checks": 1066,
+      "stalls": 25,
+      "loops": 16
+    },
+    "ATTACK_HELI_LE": {
+      "moving": 67,
+      "samples": 70,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "level": "xp1_projects_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 10,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 9,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "06018DD332ACE7A1DD28A67B4994A853778323D078D04ADA96EA1B24E91E19CD",
+  "candidate": "974B75CD37C644158B626B9764DD028D65BF3B6058C8D87ED7D32A267305B4E5"
+}

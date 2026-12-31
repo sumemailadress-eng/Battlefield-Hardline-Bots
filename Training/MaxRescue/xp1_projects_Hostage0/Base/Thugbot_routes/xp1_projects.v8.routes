@@ -1,0 +1,4 @@
+# Thugbot routes for xp1_projects_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 2 -17.7 67.3 31.4 4
+spawn 1 14.4 64.2 -90.0 9
+spawn 2 -11.9 70.6 31.5 2

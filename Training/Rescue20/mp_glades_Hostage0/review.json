@@ -1,0 +1,24 @@
+{
+  "level": "mp_glades_Hostage0",
+  "decision": "Insufficient evidence",
+  "baseline": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 22,
+    "windows": 1,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 1,
+    "seconds": 22,
+    "frames": 23,
+    "windows": 2,
+    "failures": 0,
+    "rate": 0,
+    "coverage": 1
+  },
+  "original": "00D973B842915CCC207F27CA361D913F64D85987D617BDEBEDB57B9A75B9D298",
+  "candidate": "FD43B4FCEA2C53E2B84AD287A5F5738D645A1D339FDC0956ABFB3B142F2B81FC"
+}

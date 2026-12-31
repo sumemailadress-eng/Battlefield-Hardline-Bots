@@ -1,0 +1,121 @@
+{
+  "cells": 858,
+  "team1": 5017,
+  "team2": 5064,
+  "map": "xp2_coastal",
+  "mode": "TurfWarLarge0",
+  "slot": 3,
+  "phase": "Train",
+  "rep": 3,
+  "bots": 63,
+  "frames": 172,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "STREET_MOTORCYCLE_LE": {
+      "moving": 90,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 5,
+      "samples": 132
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "moving": 202,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 11,
+      "samples": 253
+    },
+    "SUV_LE": {
+      "moving": 73,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 3,
+      "samples": 152
+    },
+    "COUPE_LE": {
+      "moving": 143,
+      "loops": 0,
+      "stalls": 1,
+      "checks": 10,
+      "samples": 211
+    },
+    "Infantry": {
+      "moving": 4974,
+      "loops": 16,
+      "stalls": 21,
+      "checks": 813,
+      "samples": 6680
+    },
+    "SCOUT_HELI_LE": {
+      "moving": 85,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 88
+    },
+    "PICKUP_TRUCK_LE": {
+      "moving": 300,
+      "loops": 0,
+      "stalls": 3,
+      "checks": 18,
+      "samples": 806
+    },
+    "MSP_CR": {
+      "moving": 0,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 13
+    },
+    "COUPE_CR": {
+      "moving": 148,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 12,
+      "samples": 213
+    },
+    "PICKUP_TRUCK_CR": {
+      "moving": 593,
+      "loops": 1,
+      "stalls": 1,
+      "checks": 29,
+      "samples": 857
+    },
+    "SCOUT_HELI_CR": {
+      "moving": 65,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 77
+    },
+    "UTILITY_VAN": {
+      "moving": 0,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 6
+    },
+    "SUV_CR": {
+      "moving": 212,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 8,
+      "samples": 430
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "moving": 111,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 8,
+      "samples": 162
+    },
+    "MSP_LE": {
+      "moving": 0,
+      "loops": 0,
+      "stalls": 0,
+      "checks": 0,
+      "samples": 1
+    }
+  }
+}

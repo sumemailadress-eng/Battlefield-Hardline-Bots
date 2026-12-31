@@ -101,6 +101,11 @@ static void live_snapshot(void)
         }
         if(vehicle && seat==0 && g_drv[i].veh==vehicle){
             const Drive *driver=g_drv+i;
+            fprintf(f,",\"drawn\":%s",driver->onNet?"true":"false");
+            if(driver->onNet && driver->splitAt){
+                fprintf(f,",\"forkAt\":%llu,\"forkPoint\":",driver->splitAt);
+                live_point(f,driver->splitPoint);
+            }
             fprintf(f,",\"ground\":%s,\"speed\":%.2f,\"throttle\":%.2f,\"queue\":%s,\"gap\":%.1f",
                 !name_is_air(vehicle_name(vehicle)) && !is_boat_name(vehicle_name(vehicle))?"true":"false",
                 isfinite(driver->speed)?driver->speed:0,isfinite(b->fwd)?b->fwd:0,driver->queueing?"true":"false",driver->queueGap);

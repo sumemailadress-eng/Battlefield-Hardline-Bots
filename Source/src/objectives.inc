@@ -14,7 +14,7 @@
 // Returns 1 when it set b->target (and b->targetFlag: flag index, or -1).
 
 typedef struct FlagInfo { int ok, owner; float pos[3], radius; int enemies[3], friends[3], attackers[3]; } FlagInfo;
-// In the capture area: within scale x its radius across and on its floor (earlier development code)
+// In the capture area: within scale x its radius across and on its floor (earlier prototype)
 static int in_area(const float *pos, const FlagInfo *fi, float scale) { return dist2d(pos, fi->pos) < fi->radius * scale && fabsf(pos[1] - fi->pos[1]) < 8; }
 static FlagInfo g_fi[MAX_CPS];
 static int supply_flag_site(const float *pos)
@@ -33,6 +33,42 @@ static void *g_flagGroundCp[MAX_CPS];
 static int g_flagRaw[MAX_CPS], g_flagStable[MAX_CPS], g_flagStableSet[MAX_CPS];
 static ULONGLONG g_flagRawAt[MAX_CPS];
 static float g_flagGroundY[MAX_CPS];
+static ULONGLONG groundRound[MAX_CPS];
+static const NavGrid *groundGrid[MAX_CPS];
+
+// A point ray can fall through an opening or hit the top of a prop.
+// A different storey must have support in at least three directions.
+// Keep the centre height if the surrounding floor corroborates it.
+static float supported_floor(float center,const float *samples,int n)
+{
+    int winner=-1,most=0,agree=0;
+    for(int a=0;a<n;a++){
+        int count=0;
+        if(fabsf(samples[a]-center)<=1.25f)agree++;
+        for(int b=0;b<n;b++)if(fabsf(samples[a]-samples[b])<.8f)count++;
+        if(count>most){winner=a;most=count;}
+    }
+    if(agree>=3 || most<5 || most*2<=n || most<agree+3 || winner<0)return center;
+    float sum=0;
+    for(int j=0;j<n;j++)if(fabsf(samples[winner]-samples[j])<.8f)sum+=samples[j];
+    return sum/most;
+}
+
+static float survey_floor(const float *pos,float center,float rayHeight)
+{
+    float samples[12];int n=0;
+    for(int j=0;j<12;j++){
+        float r=j%2?4.25f:2.4f,angle=j*.52359878f;
+        float a[]={pos[0]+r*sinf(angle),pos[1]+rayHeight,pos[2]+r*cosf(angle)};
+        float b[]={a[0],pos[1]-14,a[2]},hit[3],normal[3],snapped[3];
+        if(!ray_cast(a,b,hit,normal) || normal[1]<.68f || last_hit_is_water())continue;
+        if(!nav_snap(g_nav,hit[0],hit[1],hit[2],snapped) || dist2d(hit,snapped)>2 ||
+           fabsf(snapped[1]-hit[1])>1.1f || nav_is_water(g_nav,hit[0],hit[1],hit[2]))continue;
+        float lo[]={hit[0],hit[1]+.18f,hit[2]},hi[]={hit[0],hit[1]+1.75f,hit[2]};
+        if(!ray_cast(lo,hi,NULL,NULL))samples[n++]=hit[1];
+    }
+    return supported_floor(center,samples,n);
+}
 
 static int g_flagOwnerSeen[MAX_CPS];
 static unsigned g_flagChanges;
@@ -59,10 +95,29 @@ static void flags_survey(void)
         memcpy(fi->pos, (char *)g_cps[f] + OFF_CP_POSITION, 12);
         // The flag's position is the centre of its capture sphere, often metres above the floor (Museum: no grid node
         // within 3 m of it, so no route led there). Use the floor under it: a ray straight down, once per flag.
-        if (g_flagGroundCp[f] != g_cps[f]) {
+        const NavGrid *grid=g_navBuilding?NULL:g_nav;
+        if (g_flagGroundCp[f] != g_cps[f] || groundRound[f]!=roundStarted || groundGrid[f]!=grid) {
             float a[3] = { fi->pos[0], fi->pos[1] + 1.0f, fi->pos[2] }, b[3] = { fi->pos[0], fi->pos[1] - 40.0f, fi->pos[2] }, h[3];
             g_flagGroundY[f] = ray_cast(a, b, h, NULL) ? h[1] : fi->pos[1];
-            if (g_rayCaster) g_flagGroundCp[f] = g_cps[f];
+            if(g_rayCaster){
+                g_flagGroundCp[f]=g_cps[f];groundRound[f]=roundStarted;groundGrid[f]=grid;
+                if(grid){
+                    float y=survey_floor(fi->pos,g_flagGroundY[f],1.f);
+                    float node[3];
+                    // Some capture centres are below the lowest floor.
+                    // Require a missing goal and a locally supported deck.
+                    // Never relax nearest_node's floor limit for soldiers.
+                    if(fabsf(fi->pos[1]-y)<.2f &&
+                       !nav_snap(g_nav,fi->pos[0],y,fi->pos[2],node)){
+                        float deck=survey_floor(fi->pos,y,4.5f);
+                        if(deck>y+1.4f && deck<y+4.4f &&
+                           nav_snap(g_nav,fi->pos[0],deck,fi->pos[2],node) &&
+                           dist2d(node,fi->pos)<4 && fabsf(node[1]-deck)<1.f)y=deck;
+                    }
+                    H->log("flag floor %d: center %.2f ray %.2f supported %.2f",f,fi->pos[1],g_flagGroundY[f],y);
+                    g_flagGroundY[f]=y;
+                }
+            }
         }
         fi->pos[1] = g_flagGroundY[f];
         fi->radius = FIELD(g_cps[f], OFF_CP_RADIUS, float);
@@ -109,7 +164,7 @@ static void flags_survey(void)
     }
 }
 
-// Squads (2026-11-16, ported from earlier development code). A player's squad id is what RCON listPlayers prints as "squadId" (RVA
+// Squads (2026-11-16, ported from earlier prototype). A player's squad id is what RCON listPlayers prints as "squadId" (RVA
 // 0x235910): the virtual at +0x38 of the player's spawn extent, player + [image + RVA_EXTENT_OFFSET] (also read by the
 // order handler 0x436280: team * 33 + squad is the squad key). 0 = no squad. At the first use the getter is read: a plain
 // "mov eax, [rcx + X]; ret" gives the field (read directly from then on), anything else is called.
@@ -206,11 +261,16 @@ static void flag_vote(int i, int team, int f)
     }
 }
 
-// Inside the capture area: a new spot within it every few seconds (milling, so a bot doesn't stand in one place).
-static void flag_mill(Bot *b, int f, ULONGLONG t, float spread)
+// Keep a reachable position through the capture instead of picking
+// another destination while the soldier is still approaching cover.
+static void flag_mill(Bot *b, int f, ULONGLONG t, float spread,const float *pos)
 {
     FlagInfo *fi = &g_fi[f];
-    if (t > b->millAt || b->targetFlag != f) {
+    if (t > b->millAt || b->targetFlag != f || b->millAt<=b->spawnAt ||
+        fabsf(b->target[1]-fi->pos[1])>1.7f || dist2d(b->target,fi->pos)>fi->radius) {
+        if(b->targetFlag==f && b->millAt>b->spawnAt && b->wp>=0 && b->wp<b->npts &&
+           dist2d(b->target,fi->pos)<fi->radius*.7f && fabsf(b->target[1]-fi->pos[1])<1.6f &&
+           t<b->planAt+16000)return;
         // Spread over the capture area (the tester, The Block: "a lot of bots around each other at a playground" - every bot
         // milled within 6 m of the centre). Best of 8 spots up to 12 m out: furthest from other players and the spots
         // teammates already picked, a little bonus next to a wall / object (cover).
@@ -224,6 +284,7 @@ static void flag_mill(Bot *b, int f, ULONGLONG t, float spread)
             if (g_nav && !g_navBuilding && !nav_snap(g_nav, pt[0], pt[1], pt[2], pt)) continue;
             // Cover belongs to the flag floor, including multi-storey garages.
             if(fabsf(pt[1]-fi->pos[1])>1.6f)continue;
+            if(fabsf(pos[1]-fi->pos[1])<1.5f && (dist2d(pos,pt)>11 || !foot_connector(pos,pt)))continue;
             if (soldier_in_pit(pt)) continue;   // (not down in a pit / an empty pool: mp_hills' D flag had 6 bots stuck in one)
             float nearest = 30;
             for (int j = 0; j < g_playerCount; j++) {
@@ -236,36 +297,13 @@ static void flag_mill(Bot *b, int f, ULONGLONG t, float spread)
             if (g_nav && !g_navBuilding) { int c = nav_node_clearance(g_nav, pt[0], pt[1], pt[2]); if (c == 1) score += 1.5f; else if (c == 0) score -= 2; }
             if (score > bestScore) { bestScore = score; memcpy(best, pt, 12); }
         }
+        if(bestScore<-1e8f && fabsf(pos[1]-fi->pos[1])<1.25f && dist2d(pos,fi->pos)<fi->radius*.55f)
+            memcpy(best,pos,12);
         memcpy(b->target, best, 12);
-        b->millAt = t + 5000 + (b->seed % 4000);
+        b->millAt = t + 18000 + (b->seed % 7000);
         b->npts = 0;
     }
     b->targetFlag = f;
-}
-
-static int flag_has_routes(const float *fp);   // human_routes.inc
-// Flanking: a third of the bots (by seed) attacking a flag over 70 m away first go to a point 35 m to the side of the
-// straight line (halfway along, side by seed) - on the grid and not much further from the flag - then on to the flag.
-static void flank_target(Bot *b, int f, const float *pos)
-{
-    ULONGLONG t = now_ms();
-    const float *fp = g_fi[f].pos;
-    if ((b->seed % 3) != 0) return;
-    if (b->flankFlag != f + 1) {   // new flag: work out its flank point (once)
-        b->flankFlag = f + 1; b->flankUntil = 0;
-        float dx = fp[0] - pos[0], dz = fp[2] - pos[2], d = sqrtf(dx * dx + dz * dz);
-        if (d < 70 || !g_nav || g_navBuilding) return;
-        // (the tester 2026-11-15: "make sure bots always stick to routes") the flank point is a grid walk - no route ends there. A flag
-        // that routes reach (the saved routes have left / right flank versions already) is walked to by those routes.
-        if (flag_has_routes(fp)) { static unsigned fl; if (fl++ < 20) H->log("route: %s skips the flank point - flag %d has routes", (char *)b->player + OFF_PLAYER_NAME, f); return; }
-        float side = (b->seed & 8) ? 1.0f : -1.0f, mx = pos[0] + dx * 0.55f, mz = pos[2] + dz * 0.55f;
-        float px = mx - dz / d * 35 * side, pz = mz + dx / d * 35 * side, out[3];
-        if (!nav_snap(g_nav, px, pos[1], pz, out) && !nav_snap(g_nav, px, NAN, pz, out)) return;
-        memcpy(b->flank, out, 12); b->flankUntil = t + 45000;
-    }
-    if (!b->flankUntil || t > b->flankUntil) return;
-    if (dist2d(pos, b->flank) < 10) { b->flankUntil = 0; b->npts = 0; return; }   // got there: on to the flag
-    memcpy(b->target, b->flank, 12);
 }
 
 static int player_present(void *player);
@@ -287,7 +325,7 @@ static int ordered_flag(Bot *b, int team, const float *pos, ULONGLONG t)
         player_squad(order->by) != squad) return 0;
     int flag = order->flag;
     if (flag < 0 || flag >= g_cpCount || !g_fi[flag].ok) return 0;
-    if (in_area(pos, &g_fi[flag], 0.7f)) flag_mill(b, flag, t, 0.55f);
+    if (in_area(pos, &g_fi[flag], 0.7f)) flag_mill(b, flag, t, 0.55f,pos);
     else {
         if (b->targetFlag != flag) b->npts = 0;
         b->targetFlag = flag;
@@ -342,13 +380,16 @@ static int objective_flags(int i, Bot *b, int team, const float *pos)
             if (g_defendUntilFlag[i] == (unsigned)(f+1) && t < g_defendChooseAt[i]) score -= 48;
             if (score < bestScore) { bestScore = score; best = f; }
         }
+        int post=(int)g_defendUntilFlag[i]-1;
+        if(post>=0 && post<g_cpCount && g_fi[post].ok && g_fi[post].owner==team &&
+           t<g_defendChooseAt[i])best=post;
         if (best >= 0 && b == g_stTraceBot && g_stTraceFrames > 0) H->log("steertrace: defend -> flag %d (owned %d of %d)", best, owned, total);
         if (best >= 0) {
             if (g_defendUntilFlag[i] != (unsigned)(best+1) || t >= g_defendChooseAt[i]) {
                 g_defendUntilFlag[i] = best+1; g_defendChooseAt[i] = t+14000+(b->seed%8000);
             }
             flag_vote(i, team, best);
-            if (in_area(pos, &g_fi[best], 0.8f)) flag_mill(b, best, t, 0.6f);
+            if (in_area(pos, &g_fi[best], 0.8f)) flag_mill(b, best, t, 0.6f,pos);
             else { if (b->targetFlag != best) b->npts = 0; b->targetFlag = best; memcpy(b->target, g_fi[best].pos, 12); }
             return 1;
         }
@@ -380,25 +421,24 @@ static int objective_flags(int i, Bot *b, int team, const float *pos)
             if (score < bestScore) { bestScore = score; best = f; }
         }
         if (cur >= 0 && curScore < bestScore + 40) best = cur;   // keep the flag we're going for
-        // Decide at most every 4 - 6 s per bot (staggered): deciding every frame on the previous frame's head-count, a
-        // whole team of 28 swung from one flag to another and back 30 times a second (each saw the other flag empty).
-        // Committed: the flag it chose stays for 45 - 60 s, until it is ours (then it isn't "cur" any more), the watchdog gives up on
-        // it or no route there exists. It used to re-vote every 4 - 6 s on head-counts that changed as teammates re-voted.
-        { ULONGLONG sp = b->spawnAt; if (sp && t - sp < 1500) b->attackChooseAt = 0; }   // (respawned: chooses from where it is now)
-        if (cur >= 0 && t < b->attackChooseAt && !target_dead(g_fi[cur].pos) &&
-            (best < 0 || best == cur || g_fi[cur].attackers[team] <= g_fi[best].attackers[team] + 3)) best = cur;
-        else if (best >= 0) b->attackChooseAt = t + 45000 + (b->seed % 15000);
-        // (earlier development code) in its capture area and not ours yet: it stays, whatever another flag scores
+        // A squad follower used to switch back every frame when its own vote
+        // filled the last slot on the leader's flag. Commit to the same choice
+        // until capture, a blocked approach, an order or the next review.
+        int committed=cur>=0 && t<b->attackChooseAt &&
+            (!target_dead(g_fi[cur].pos) || best<0 || best==cur || target_dead(g_fi[best].pos));
+        if(committed)best=cur;
+        // (earlier prototype) in its capture area and not ours yet: it stays, whatever another flag scores
         if (cur >= 0 && in_area(pos, &g_fi[cur], 1.0f) && g_fi[cur].owner != team) best = cur;
         {   // (2026-11-16) squad play: the squad goes for its leader's flag (unless this bot is in another flag's area, taking it)
             int ld = squad_leader(i);
-            if (ld >= 0 && ld != i && g_bot[ld].attackFlag > 0) {
+            if (!committed && ld >= 0 && ld != i && g_bot[ld].attackFlag > 0) {
                 int lf = g_bot[ld].attackFlag - 1;
                 int taking = cur >= 0 && in_area(pos, &g_fi[cur], 1.0f) && g_fi[cur].owner != team;
                 if (lf < g_cpCount && g_fi[lf].ok && g_fi[lf].owner != team && !taking && lf != best &&
+                    !(lf==b->avoidFlag && t<b->avoidUntil) && !target_dead(g_fi[lf].pos) &&
                     g_fi[lf].attackers[team] < share && (best < 0 || g_fi[lf].attackers[team] <= g_fi[best].attackers[team]+2)) {
                     static unsigned sl; if (sl++ < 40) H->log("squad: %s follows its squad leader %s to flag %d (had flag %d)", (char *)b->player + OFF_PLAYER_NAME, (char *)H->bots[ld] + OFF_PLAYER_NAME, lf, best);
-                    best = lf; b->attackChooseAt = g_bot[ld].attackChooseAt;
+                    best = lf;
                 }
             }
         }
@@ -408,7 +448,10 @@ static int objective_flags(int i, Bot *b, int team, const float *pos)
             if (t - swAt > 60000) { if (swAt) H->log("objective: %u flag change(s) in the last minute (%u bots)", sw, H->botCount); sw = 0; swAt = t; }
             (void)swMade;
         }
-        if (best >= 0) b->attackFlag = best + 1;
+        if (best >= 0) {
+            if(!committed || best!=cur)b->attackChooseAt=t+18000+((b->seed*2654435761u)%12000u);
+            b->attackFlag=best+1;
+        }
         if (b == g_stTraceBot && g_stTraceFrames > 0) {
             char line[256]; int n = snprintf(line, sizeof line, "steertrace: attack -> flag %d (cur %d, owned %d of %d):", best, cur, owned, total);
             for (int f = 0; f < g_cpCount && n < 200; f++) if (g_fi[f].ok && g_fi[f].owner != team)
@@ -417,8 +460,8 @@ static int objective_flags(int i, Bot *b, int team, const float *pos)
         }
         if (best >= 0) {
             flag_vote(i, team, best);
-            if (in_area(pos, &g_fi[best], 0.6f)) flag_mill(b, best, t, 0.45f);   // capturing: stay in
-            else { if (b->targetFlag != best) b->npts = 0; b->targetFlag = best; memcpy(b->target, g_fi[best].pos, 12); flank_target(b, best, pos); }
+            if (in_area(pos, &g_fi[best], 0.6f)) flag_mill(b, best, t, 0.45f,pos);   // capturing: stay in
+            else { if (b->targetFlag != best) b->npts = 0; b->targetFlag = best; memcpy(b->target, g_fi[best].pos, 12); }
             return 1;
         }
     }
@@ -426,7 +469,7 @@ static int objective_flags(int i, Bot *b, int team, const float *pos)
     // Everything is ours: patrol.
     int k = (int)((b->seed + t / 30000) % (unsigned)total);
     for (int f = 0; f < g_cpCount; f++) if (g_fi[f].ok && k-- == 0) {
-        if (dist2d(pos, g_fi[f].pos) < g_fi[f].radius) flag_mill(b, f, t, 0.8f);
+        if (dist2d(pos, g_fi[f].pos) < g_fi[f].radius) flag_mill(b, f, t, 0.8f,pos);
         else { if (b->targetFlag != f) b->npts = 0; b->targetFlag = f; memcpy(b->target, g_fi[f].pos, 12); }
         return 1;
     }
@@ -465,7 +508,7 @@ static int objective_target(int i, Bot *b, int team, const float *pos)
 
     if (conquest_flags()) {
         flags_survey();
-        // (earlier development code) standing in the area of a flag that isn't ours: that is the one it attacks, no defend / camp job takes it away
+        // (earlier prototype) standing in the area of a flag that isn't ours: that is the one it attacks, no defend / camp job takes it away
         for (int f = 0; f < g_cpCount; f++)
             if (g_fi[f].ok && g_fi[f].owner != team && in_area(pos, &g_fi[f], 1.0f)) { b->attackFlag = f + 1; return objective_flags(i, b, team, pos); }
         if (camp_target(i, b, team, pos)) return 1;

@@ -68,8 +68,15 @@ int nav_find_path(const NavGrid *g, NavRayFn ray, float sx, float sy, float sz, 
 // Bot routes are queued by owner and resume within a shared allowance each tick.
 // Owner -1 selects synchronous console diagnostics.
 void nav_set_path_owner(int owner);
+int nav_drop_blocked(NavRayFn ray,const float *p,const float *q);
 void nav_walk_loop(int owner,const NavGrid *g,const float *point);
 void nav_rescue_role(int owner,int team);
+void nav_begin_approach(const NavGrid *,int owner,int team,int side,const float *start,const float *goal);
+void nav_commit_approach(const float *path,int count);
+void nav_end_approach(void);
+int nav_approach_side(void);
+void nav_note_loss(const NavGrid *,int team,const float *pos);
+float nav_route_pressure(const float pts[][3],int from,int to);
 void nav_process_paths(double maxMs);
 void nav_cancel_paths(void);
 void nav_cancel_path(int owner);

@@ -1,0 +1,111 @@
+{
+  "map": "xp2_cargoship",
+  "mode": "TurfWarLarge0",
+  "slot": 12,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 55,
+  "moved": 63,
+  "seconds": 81,
+  "classes": {
+    "SCOUT_HELI_LE": {
+      "moving": 1,
+      "checks": 0,
+      "stalls": 0,
+      "samples": 3,
+      "loops": 0
+    },
+    "SUV_LE": {
+      "moving": 97,
+      "checks": 4,
+      "stalls": 0,
+      "samples": 114,
+      "loops": 0
+    },
+    "SCOUT_HELI_CR": {
+      "moving": 44,
+      "checks": 0,
+      "stalls": 0,
+      "samples": 48,
+      "loops": 0
+    },
+    "COUPE_LE": {
+      "moving": 160,
+      "checks": 10,
+      "stalls": 0,
+      "samples": 165,
+      "loops": 0
+    },
+    "MSP_CR": {
+      "moving": 0,
+      "checks": 0,
+      "stalls": 0,
+      "samples": 6,
+      "loops": 0
+    },
+    "PICKUP_TRUCK_CR": {
+      "moving": 97,
+      "checks": 6,
+      "stalls": 0,
+      "samples": 162,
+      "loops": 0
+    },
+    "UTILITY_VAN": {
+      "moving": 140,
+      "checks": 5,
+      "stalls": 0,
+      "samples": 173,
+      "loops": 0
+    },
+    "PICKUP_TRUCK_LE": {
+      "moving": 92,
+      "checks": 4,
+      "stalls": 0,
+      "samples": 126,
+      "loops": 0
+    },
+    "SUV_CR": {
+      "moving": 13,
+      "checks": 0,
+      "stalls": 0,
+      "samples": 24,
+      "loops": 0
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "moving": 47,
+      "checks": 12,
+      "stalls": 6,
+      "samples": 148,
+      "loops": 0
+    },
+    "COUPE_CR": {
+      "moving": 52,
+      "checks": 0,
+      "stalls": 0,
+      "samples": 216,
+      "loops": 0
+    },
+    "Infantry": {
+      "moving": 1396,
+      "checks": 177,
+      "stalls": 4,
+      "samples": 2014,
+      "loops": 4
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "moving": 79,
+      "checks": 1,
+      "stalls": 0,
+      "samples": 150,
+      "loops": 0
+    },
+    "MSP_LE": {
+      "moving": 0,
+      "checks": 0,
+      "stalls": 0,
+      "samples": 6,
+      "loops": 0
+    }
+  }
+}

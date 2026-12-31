@@ -1,0 +1,70 @@
+THUGBOT TRAINING CENTRE
+
+Open TRAINING CENTRE under Tools in Thugbot-Launcher.bat, or run
+Thugbot-Training.bat. Run normal setup first. No game client is required.
+
+Select a mode and click maps to toggle them. Select all runs every supported
+map for that mode. All supported modes queues 240 combinations across 27
+maps. Training only runs different maps side by side. The next mode for a
+map waits for its previous run to finish.
+
+Parallel maps is a ceiling. Use 27 for nine-bot modes or 12 for large modes
+on this PC. Start lower when playing at the same time. A population of zero
+selects the standard 9, 31 or 63 bots for each mode. Each job starts a new
+local dedicated server using its own ports, settings and data files.
+Workers do not use backend logins. The launcher avoids starting new jobs
+when CPU load is above 90% or free RAM is below 3400 MB. The run stops at
+2300 MB available memory or 2048 MB free disk. Stop training before using
+the normal server installer. The controller runs even if the panel closes.
+Use Stop training to cancel a session. Leave the computer awake.
+
+Each map and mode gets three phases. The duration and repeat count apply
+to each phase. Five minutes with two repeats means 30 minutes of play plus
+six server starts per map and mode. Each baseline pass starts with the
+same copy of the installed map data. Training passes accumulate the game's
+native learning. Validation starts with the baseline data and substitutes
+only the trained navigation memory. This keeps other settings comparable.
+Aim learning is optional. Its profiles stay inside training. It is separate
+from the navigation comparison. The bots use their existing AI and game
+physics. The tests do not train neural networks or record human players.
+
+The Session folder button opens the current run under
+%LOCALAPPDATA%\ThugbotTraining. Each session has a plan, progress, a
+report.html table, results.csv per vehicle type and infantry, and reviews.csv.
+Each phase has replay samples, a server log and summary.json. Larger logs
+are gzip compressed. Files stay local. Do not share server logs or worker
+directories. Remove old session folders when you no longer need them.
+Worker directories are reused. Their Data junction points to the game.
+
+A check is a 10-second window during one life with an active path in most
+samples, excluding common defensive and interaction roles. A stall means
+less than 2 m traveled. A loop means over 10 m traveled and less than 3 m
+net displacement. These are movement indicators. They cannot establish
+objective completion, weapon accuracy or tactical quality. Moved counts
+distinct bot slots moving over 3 m within one continuous track.
+
+No profile is installed automatically. Review improvement requires a changed,
+mode-matched candidate, two or more passes in each comparison phase, 120+
+seconds and 40+ eligible windows on each side, comparable activity and a
+lower estimated stall/loop rate. Treat this as a screening rule. Read the
+replays and reports before enabling a profile. An inconclusive run or worse
+result keeps the current map learning.
+
+After stopping the servers, use PowerShell from the mod folder to activate
+a reviewed result. Substitute the actual session and level from reviews.csv.
+
+.\Thugbot-Profile.ps1 -Session Run-EXAMPLE -Level mp_bank_Hostage0
+
+Use the same command with -Rollback to restore the previous profile.
+Activation checks the candidate and original hashes. Only that mode gets
+the new .v2.learn file. Normal map-wide learning and hand-made routes remain
+in place. Start through the local launcher to install the current core.
+
+Command line examples
+
+.\Thugbot-Train.ps1 -Modes Hostage0 -Parallel 27 -Seconds 300 -Repetitions 2
+.\Thugbot-Train.ps1 -Modes TurfWarLarge0 -Maps 'mp_bank,mp_hills' -Parallel 2 -Seconds 300 -AimLearning
+.\Thugbot-Train.ps1 -Modes '*' -PlanOnly
+
+Pass comma-separated lists as a single quoted string inside PowerShell.
+

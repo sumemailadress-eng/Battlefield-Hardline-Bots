@@ -1,0 +1,149 @@
+{
+  "cells": 1553,
+  "team1": 7825,
+  "team2": 7647,
+  "map": "xp3_highway",
+  "mode": "TurfWarLarge0",
+  "slot": 2,
+  "phase": "Validate",
+  "rep": 2,
+  "bots": 63,
+  "frames": 264,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "Infantry": {
+      "samples": 9329,
+      "checks": 719,
+      "stalls": 17,
+      "loops": 16,
+      "moving": 6824
+    },
+    "SUV_LE": {
+      "samples": 474,
+      "checks": 22,
+      "stalls": 1,
+      "loops": 1,
+      "moving": 369
+    },
+    "EXOTIC_LE": {
+      "samples": 278,
+      "checks": 18,
+      "stalls": 0,
+      "loops": 1,
+      "moving": 199
+    },
+    "UTILITY_VAN": {
+      "samples": 261,
+      "checks": 14,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 134
+    },
+    "SEDAN_CR": {
+      "samples": 697,
+      "checks": 18,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 574
+    },
+    "SEDAN_LE": {
+      "samples": 653,
+      "checks": 20,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 475
+    },
+    "MSP_LE": {
+      "samples": 17,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 0
+    },
+    "TUNER_LE": {
+      "samples": 954,
+      "checks": 33,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 818
+    },
+    "TUNER_CR": {
+      "samples": 586,
+      "checks": 25,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 510
+    },
+    "COUPE_LE": {
+      "samples": 104,
+      "checks": 3,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 81
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "samples": 343,
+      "checks": 20,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 291
+    },
+    "SCOUT_HELI_LE": {
+      "samples": 89,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 88
+    },
+    "MSP_CR": {
+      "samples": 37,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 0
+    },
+    "EXOTIC": {
+      "samples": 277,
+      "checks": 14,
+      "stalls": 0,
+      "loops": 1,
+      "moving": 245
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "samples": 433,
+      "checks": 28,
+      "stalls": 1,
+      "loops": 1,
+      "moving": 383
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "samples": 352,
+      "checks": 19,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 332
+    },
+    "SCOUT_HELI_CR": {
+      "samples": 131,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 128
+    },
+    "SUV_CR": {
+      "samples": 419,
+      "checks": 11,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 407
+    },
+    "LIMO": {
+      "samples": 38,
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "moving": 0
+    }
+  }
+}

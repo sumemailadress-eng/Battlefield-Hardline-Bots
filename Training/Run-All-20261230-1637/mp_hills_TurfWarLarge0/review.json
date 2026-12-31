@@ -1,0 +1,24 @@
+{
+  "level": "mp_hills_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 5,
+    "seconds": 1503,
+    "frames": 1115,
+    "windows": 4982,
+    "failures": 293,
+    "rate": 0.05881172219991971,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 5,
+    "seconds": 1502,
+    "frames": 1008,
+    "windows": 4774,
+    "failures": 277,
+    "rate": 0.058022622538751574,
+    "coverage": 1
+  },
+  "original": "71C5756404C7A24A0994A3D46F08EE31814656BA9C94A782B972403533BAAF71",
+  "candidate": "8511917BBB2A84E1FE90EA7C24905AB3347752900E1E78ED5DD2551E012660E1"
+}

@@ -1,0 +1,5 @@
+# Thugbot routes for mp_glades_Hostage0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 1 -12.0 50.6 102.0 20
+spawn 2 -102.9 51.5 63.5 19
+spawn 2 -99.0 51.4 107.2 2
+spawn 1 -78.8 51.9 101.8 2

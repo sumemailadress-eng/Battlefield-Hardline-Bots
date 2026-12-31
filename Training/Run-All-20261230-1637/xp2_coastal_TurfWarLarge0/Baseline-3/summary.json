@@ -1,0 +1,114 @@
+{
+  "cells": 902,
+  "team1": 6299,
+  "team2": 6150,
+  "map": "xp2_coastal",
+  "mode": "TurfWarLarge0",
+  "slot": 11,
+  "phase": "Baseline",
+  "rep": 3,
+  "bots": 63,
+  "frames": 211,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "PICKUP_TRUCK_CR": {
+      "samples": 991,
+      "stalls": 1,
+      "moving": 571,
+      "loops": 0,
+      "checks": 19
+    },
+    "Infantry": {
+      "samples": 8469,
+      "stalls": 8,
+      "moving": 6038,
+      "loops": 12,
+      "checks": 725
+    },
+    "SUV_LE": {
+      "samples": 132,
+      "stalls": 1,
+      "moving": 99,
+      "loops": 0,
+      "checks": 6
+    },
+    "COUPE_LE": {
+      "samples": 364,
+      "stalls": 0,
+      "moving": 252,
+      "loops": 0,
+      "checks": 13
+    },
+    "PICKUP_TRUCK_LE": {
+      "samples": 998,
+      "stalls": 0,
+      "moving": 651,
+      "loops": 0,
+      "checks": 25
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "samples": 128,
+      "stalls": 1,
+      "moving": 99,
+      "loops": 0,
+      "checks": 7
+    },
+    "SCOUT_HELI_CR": {
+      "samples": 227,
+      "stalls": 0,
+      "moving": 206,
+      "loops": 0,
+      "checks": 0
+    },
+    "MSP_LE": {
+      "samples": 18,
+      "stalls": 0,
+      "moving": 0,
+      "loops": 0,
+      "checks": 0
+    },
+    "SUV_CR": {
+      "samples": 110,
+      "stalls": 0,
+      "moving": 47,
+      "loops": 0,
+      "checks": 7
+    },
+    "MSP_CR": {
+      "samples": 11,
+      "stalls": 0,
+      "moving": 0,
+      "loops": 0,
+      "checks": 0
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "samples": 219,
+      "stalls": 0,
+      "moving": 192,
+      "loops": 0,
+      "checks": 8
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "samples": 358,
+      "stalls": 1,
+      "moving": 197,
+      "loops": 0,
+      "checks": 12
+    },
+    "SCOUT_HELI_LE": {
+      "samples": 249,
+      "stalls": 0,
+      "moving": 207,
+      "loops": 0,
+      "checks": 0
+    },
+    "COUPE_CR": {
+      "samples": 175,
+      "stalls": 0,
+      "moving": 93,
+      "loops": 1,
+      "checks": 8
+    }
+  }
+}

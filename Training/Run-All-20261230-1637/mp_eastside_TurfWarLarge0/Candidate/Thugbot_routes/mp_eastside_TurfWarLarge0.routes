@@ -1,0 +1,14 @@
+# Thugbot routes for mp_eastside_TurfWarLarge0: spawn <team> x y z <seen> / route <from> <to> <length> <points> x,y,z ...
+spawn 1 -310.4 79.8 -11.7 30
+spawn 2 379.5 79.9 -324.4 30
+route flag@44,-87 spawn1#0 0 0
+route flag@153,-38 spawn1#0 0 0
+route flag@-48,-14 spawn1#0 0 0
+route flag@159,-220 spawn1#0 0 0
+route flag@-57,-117 spawn1#0 0 0
+route flag@44,-87 spawn2#1 0 0
+route flag@153,-38 spawn2#1 0 0
+route flag@-48,-14 spawn2#1 0 0
+route flag@159,-220 spawn2#1 0 0
+route flag@-57,-117 spawn2#1 0 0
+route flag@153,-38 flag@44,-87 0 0

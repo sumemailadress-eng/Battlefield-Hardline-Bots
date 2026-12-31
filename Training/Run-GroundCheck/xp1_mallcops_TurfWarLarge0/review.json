@@ -1,0 +1,24 @@
+﻿{
+    "level":  "xp1_mallcops_TurfWarLarge0",
+    "decision":  "Insufficient evidence",
+    "baseline":  {
+                     "passes":  1,
+                     "seconds":  20,
+                     "frames":  13,
+                     "windows":  62,
+                     "failures":  3,
+                     "rate":  0.048387096774193547,
+                     "coverage":  1
+                 },
+    "validation":  {
+                       "passes":  1,
+                       "seconds":  21,
+                       "frames":  13,
+                       "windows":  119,
+                       "failures":  1,
+                       "rate":  0.0084033613445378148,
+                       "coverage":  1
+                   },
+    "original":  "B2A6876D4ED21851ED035E16DE80001296D0043567EE3A07B26A9EA95732F37E",
+    "candidate":  "8DFBAC22B49C67FF6939577920343D5179179B1E399A31D8C4273E2832B0CBA9"
+}

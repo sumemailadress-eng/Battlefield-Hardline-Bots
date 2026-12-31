@@ -1,0 +1,20 @@
+{
+  "map": "mp_offshore",
+  "mode": "Hostage0",
+  "slot": 9,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 97,
+  "moved": 9,
+  "seconds": 97,
+  "classes": {
+    "Infantry": {
+      "stalls": 0,
+      "loops": 0,
+      "checks": 4,
+      "samples": 584,
+      "moving": 396
+    }
+  }
+}

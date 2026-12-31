@@ -1,0 +1,20 @@
+﻿{
+    "map":  "xp1_mallcops",
+    "mode":  "TurfWarLarge0",
+    "slot":  3,
+    "phase":  "Train",
+    "rep":  1,
+    "bots":  63,
+    "frames":  14,
+    "moved":  63,
+    "seconds":  20,
+    "classes":  {
+                    "Infantry":  {
+                                     "samples":  882,
+                                     "checks":  59,
+                                     "stalls":  0,
+                                     "moving":  728,
+                                     "loops":  3
+                                 }
+                }
+}

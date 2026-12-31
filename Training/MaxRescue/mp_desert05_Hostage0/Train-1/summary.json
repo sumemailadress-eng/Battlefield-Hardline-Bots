@@ -1,0 +1,20 @@
+{
+  "map": "mp_desert05",
+  "mode": "Hostage0",
+  "slot": 3,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 96,
+  "moved": 9,
+  "seconds": 96,
+  "classes": {
+    "Infantry": {
+      "checks": 29,
+      "stalls": 2,
+      "moving": 373,
+      "loops": 2,
+      "samples": 732
+    }
+  }
+}

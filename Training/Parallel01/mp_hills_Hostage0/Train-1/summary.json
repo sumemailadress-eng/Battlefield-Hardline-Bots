@@ -1,0 +1,20 @@
+{
+  "map": "mp_hills",
+  "mode": "Hostage0",
+  "slot": 4,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 26,
+  "moved": 7,
+  "seconds": 24,
+  "classes": {
+    "Infantry": {
+      "loops": 0,
+      "stalls": 0,
+      "moving": 98,
+      "samples": 221,
+      "checks": 6
+    }
+  }
+}

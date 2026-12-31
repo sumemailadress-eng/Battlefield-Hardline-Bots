@@ -1,0 +1,90 @@
+﻿{
+    "map":  "mp_eastside",
+    "mode":  "TurfWarLarge0",
+    "slot":  2,
+    "phase":  "Validate",
+    "rep":  1,
+    "bots":  63,
+    "frames":  13,
+    "moved":  59,
+    "seconds":  20,
+    "classes":  {
+                    "MSP_LE":  {
+                                   "samples":  1,
+                                   "checks":  0,
+                                   "stalls":  0,
+                                   "moving":  0,
+                                   "loops":  0
+                               },
+                    "SUV_LE":  {
+                                   "samples":  52,
+                                   "checks":  1,
+                                   "stalls":  0,
+                                   "moving":  48,
+                                   "loops":  0
+                               },
+                    "STREET_MOTORCYCLE_LE":  {
+                                                 "samples":  26,
+                                                 "checks":  1,
+                                                 "stalls":  0,
+                                                 "moving":  24,
+                                                 "loops":  0
+                                             },
+                    "SEDAN_CR":  {
+                                     "samples":  81,
+                                     "checks":  0,
+                                     "stalls":  0,
+                                     "moving":  44,
+                                     "loops":  0
+                                 },
+                    "SEDAN_LE":  {
+                                     "samples":  104,
+                                     "checks":  2,
+                                     "stalls":  0,
+                                     "moving":  92,
+                                     "loops":  0
+                                 },
+                    "TRANSPORT_HELI_CR":  {
+                                              "samples":  30,
+                                              "checks":  0,
+                                              "stalls":  0,
+                                              "moving":  2,
+                                              "loops":  0
+                                          },
+                    "STREET_MOTORCYCLE_CR":  {
+                                                 "samples":  17,
+                                                 "checks":  0,
+                                                 "stalls":  0,
+                                                 "moving":  2,
+                                                 "loops":  0
+                                             },
+                    "COUPE_CR":  {
+                                     "samples":  22,
+                                     "checks":  0,
+                                     "stalls":  0,
+                                     "moving":  8,
+                                     "loops":  0
+                                 },
+                    "Infantry":  {
+                                     "samples":  411,
+                                     "checks":  21,
+                                     "stalls":  0,
+                                     "moving":  318,
+                                     "loops":  0
+                                 },
+                    "COUPE_LE":  {
+                                     "samples":  26,
+                                     "checks":  0,
+                                     "stalls":  0,
+                                     "moving":  18,
+                                     "loops":  0
+                                 },
+                    "SUV_CR":  {
+                                   "samples":  24,
+                                   "checks":  0,
+                                   "stalls":  0,
+                                   "moving":  8,
+                                   "loops":  0
+                               }
+                }
+}

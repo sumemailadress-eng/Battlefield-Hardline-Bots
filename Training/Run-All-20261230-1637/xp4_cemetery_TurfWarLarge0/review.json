@@ -1,0 +1,24 @@
+{
+  "level": "xp4_cemetery_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 670,
+    "windows": 1859,
+    "failures": 121,
+    "rate": 0.0650887573964497,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 902,
+    "frames": 576,
+    "windows": 1938,
+    "failures": 104,
+    "rate": 0.053663570691434466,
+    "coverage": 1
+  },
+  "original": "3903711B8378493DC8D5B3984C5B9B065B4ACDC7354F85D59F2A8F17BFA353E6",
+  "candidate": "4841820DDFAEEF0767A1D72330F1CF6B7A7CC9C4941A06EEDAD526223847442E"
+}

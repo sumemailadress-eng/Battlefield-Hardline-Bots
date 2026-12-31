@@ -1,0 +1,114 @@
+{
+  "cells": 817,
+  "team1": 6427,
+  "team2": 6062,
+  "map": "xp2_cargoship",
+  "mode": "TurfWarLarge0",
+  "slot": 2,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 212,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "PICKUP_TRUCK_LE": {
+      "checks": 9,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 183,
+      "moving": 153
+    },
+    "PICKUP_TRUCK_CR": {
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 202,
+      "moving": 9
+    },
+    "MSP_CR": {
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 21,
+      "moving": 0
+    },
+    "SCOUT_HELI_LE": {
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 848,
+      "moving": 836
+    },
+    "SUV_LE": {
+      "checks": 17,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 468,
+      "moving": 374
+    },
+    "OFFROAD_MOTORCYCLE_CR": {
+      "checks": 7,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 408,
+      "moving": 219
+    },
+    "COUPE_CR": {
+      "checks": 11,
+      "stalls": 2,
+      "loops": 0,
+      "samples": 436,
+      "moving": 189
+    },
+    "COUPE_LE": {
+      "checks": 31,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 472,
+      "moving": 346
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 23,
+      "moving": 0
+    },
+    "SCOUT_HELI_CR": {
+      "checks": 0,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 538,
+      "moving": 535
+    },
+    "Infantry": {
+      "checks": 664,
+      "stalls": 12,
+      "loops": 20,
+      "samples": 7915,
+      "moving": 5717
+    },
+    "OFFROAD_MOTORCYCLE_LE": {
+      "checks": 15,
+      "stalls": 1,
+      "loops": 1,
+      "samples": 302,
+      "moving": 220
+    },
+    "UTILITY_VAN": {
+      "checks": 17,
+      "stalls": 0,
+      "loops": 0,
+      "samples": 201,
+      "moving": 160
+    },
+    "SUV_CR": {
+      "checks": 13,
+      "stalls": 1,
+      "loops": 1,
+      "samples": 472,
+      "moving": 297
+    }
+  }
+}

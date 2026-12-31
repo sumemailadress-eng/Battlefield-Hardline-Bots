@@ -2,7 +2,10 @@
 // Searches and shortcut checks resume next tick; unfinished searches never
 // produce a guessed route or make a destination look unreachable.
 #define NAV_PATH_OWNERS 128
+#include "approach.inc"
 typedef struct NavRequest {
+    Approach approach;
+    int bend;
     const NavGrid *grid;
     unsigned serial;
     const unsigned char *mask;
@@ -48,6 +51,10 @@ void nav_walk_loop(int owner,const NavGrid *g,const float *point){
 }
 static float request_foot_cost(const NavRequest *q,int nb){
     float cost=foot_penalty(q->grid,nb,q->startedAt);
+    if(q->approach.team){
+        float p[3];node_pos(q->grid,nb,p);
+        cost+=q->grid->cell*approach_cost(&q->approach,p);
+    }
     if(!q->mask){
         const FootTraffic *loop=&loopCells[q->owner][nb%512];
         if(loop->serial==q->serial && loop->node==nb && loop->until>q->startedAt)
@@ -243,6 +250,19 @@ static void request_prepare_output(NavRequest *q)
     if(!q->nodes){request_finish(q,0,"navigation allocation failed");return;}
     int k=q->len;
     for(int c=q->goal;c>=0;c=g_searchParent[c])q->nodes[--k]=c;
+    // Preserve one actual connected turn when smoothing a flank. It
+    // cannot become a replacement objective or an unconnected via point.
+    q->bend=-1;
+    if(q->approach.side && !q->partial){
+        const Approach *a=&q->approach;
+        float peak=fmaxf(4.f,a->width*.4f);
+        for(int j=3;j<q->len-3;j++){
+            float p[3];node_pos(q->grid,q->nodes[j],p);
+            float x=p[0]-a->x,z=p[2]-a->z,along=x*a->ux+z*a->uz;
+            float off=(z*a->ux-x*a->uz)*a->side;
+            if(along>7 && along<a->len-7 && off>peak){peak=off;q->bend=j;}
+        }
+    }
     if(q->team && !q->partial && q->len>12){
         double until=now_ms()+10000;
         for(int j=4;j<q->len-4;j++){
@@ -273,6 +293,11 @@ static void request_advance(NavRequest *q,double deadline)
     // AltBotMod V12: soldiers 1.2 with roads (V11 0.9): on Riverside's grid the same routes (lengths within 4%) for
     // about half the nodes expanded - the live planner managed ~1 route a second for 59 bots, so bots waited in a queue.
     float hw=q->mask?1.5f:roads?1.2f:2.0f;   /* Thugbot: 2.0 - with wall / slope costs up to x1.6 a 1.5 weight searched nearly everything: Riptide's long routes hit the 120k-node limit */
+    // An unreachable near-side goal used to monopolize the one A*
+    // workspace for 120k expansions. Bias queued searches forward,
+    // but only hand out chains already connected by real grid edges.
+    int backlog=nav_pending_paths();
+    if(!q->mask && !q->rescueWalk && backlog>=4)hw=fmaxf(hw,2.1f);
     while(q->phase==1 && (g_searchHeapN || q->scanNode>=0)){
         int cur=q->scanNode;
         if(cur<0){
@@ -290,6 +315,17 @@ static void request_advance(NavRequest *q,double deadline)
                 q->yielded = 1; q->state = 1; q->phase = 0; q->startedAt = 0;
                 return;
             }
+        }
+        // At high load, release the single shared workspace once an
+        // ordinary soldier has a substantial, reachable approach near
+        // the destination. Keep full search for stairs and rescue.
+        if((q->closed==3072 || q->closed==12288 || q->closed==24576) &&
+           !q->mask && !q->rescueWalk && !q->longLegs && q->bestNode>=0 &&
+           q->bestDistance<(q->closed==3072?8:22) &&
+           request_remaining(q,q->source)-q->bestDistance>26 &&
+           fabsf(g->height[q->bestNode]-q->target[1])<1.35f && backlog>3){
+            q->goal=q->bestNode;q->partial=1;g_searchHeapN=0;
+            request_prepare_output(q);return;
         }
         if(q->closed>(q->mask ? 250000 : 120000)){
             /* Thugbot: as far as the search got - towards the goal - beats nothing (the bot plans on from there) */
@@ -322,10 +358,13 @@ static void request_advance(NavRequest *q,double deadline)
         q->scanNode=cur;q->scanDirection=0;q->scanPhysics=q->ray && request_near_block(q,cur);
         }
         for(int d=q->scanDirection;d<8;d++){
-            if(now_ms()>=deadline){q->scanDirection=d;return;}
+            if((q->scanPhysics || d==0) && now_ms()>=deadline){q->scanDirection=d;return;}
             q->scanDirection=d+1;
             int nb=step_node(g,cur,d);
-            if(nb<0 || (q->mask && (!q->mask[nb] || request_edge_blocked(q,cur,nb))))continue;
+            // A closed node cannot be relaxed. Skip duplicate clearance,
+            // world-space and congestion evaluation for its reverse edge.
+            if(nb<0 || g_searchStamp[nb]==g_searchGeneration+1 ||
+               (q->mask && (!q->mask[nb] || request_edge_blocked(q,cur,nb))))continue;
             if(q->mask && g_vehicleAvoid[3]>0){float p[3];node_pos(g,nb,p);if(vehicle_avoids_point(p[0],p[1],p[2]))continue;}
             if(q->scanPhysics){
                 float from[3],to[3];node_pos(g,cur,from);node_pos(g,nb,to);
@@ -343,7 +382,7 @@ static void request_advance(NavRequest *q,double deadline)
             }
             float extra=0;
             if(!q->mask){
-                float drop=foot_drop_cost(g,cur,nb,climb,q->rescueWalk);
+                float drop=foot_drop_cost(g,cur,nb,climb,q->rescueWalk,q->ray,q->startedAt);
                 if(drop<0)continue;
                 extra=drop+request_foot_cost(q,nb);
             }
@@ -383,6 +422,7 @@ static void request_advance(NavRequest *q,double deadline)
             q->next=q->anchor+1;
             int limit=q->len-1,maxLeg=q->mask && !q->longLegs?32:q->longLegs?250:64;
             if(limit>q->anchor+maxLeg)limit=q->anchor+maxLeg;
+            if(q->bend>q->anchor && q->bend<limit)limit=q->bend;
             if(link<0)for(int j=q->anchor+1;j<limit;j++)if(link_between(g,q->nodes[j],q->nodes[j+1])>=0){limit=j;break;}
             q->trial=link<0?limit:q->next;
         }
@@ -500,6 +540,10 @@ int nav_find_path(const NavGrid *g,NavRayFn ray,float sx,float sy,float sz,float
         q->rescueWalk=!g_pathMask && strstr(g->level,"Hostage")!=NULL;
         q->team=q->rescueWalk && (rescueTeams[owner]==1 || rescueTeams[owner]==2)?rescueTeams[owner]:0;
         q->owner=owner;
+        if(!g_pathMask && currentApproach.team && currentApproach.owner==owner &&
+           currentApproach.serial==g->serial && fabsf(tx-currentApproach.x-currentApproach.ux*currentApproach.len)<1 &&
+           fabsf(tz-currentApproach.z-currentApproach.uz*currentApproach.len)<1)
+            q->approach=currentApproach;
         q->grid=g;q->serial=g->serial;q->ray=ray;q->mask=g_pathMask;q->longLegs=g_longLegs;q->state=1;
         q->vehicleWidth=g_vehicleWidth;memcpy(q->vehicleAvoid,g_vehicleAvoid,sizeof g_vehicleAvoid);
         q->source[0]=sx;q->source[1]=sy;q->source[2]=sz;q->target[0]=tx;q->target[1]=ty;q->target[2]=tz;

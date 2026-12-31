@@ -1,0 +1,20 @@
+{
+  "map": "xp25_bank",
+  "mode": "Hostage0",
+  "slot": 18,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 9,
+  "frames": 22,
+  "moved": 8,
+  "seconds": 22,
+  "classes": {
+    "Infantry": {
+      "checks": 1,
+      "moving": 109,
+      "samples": 197,
+      "stalls": 0,
+      "loops": 0
+    }
+  }
+}

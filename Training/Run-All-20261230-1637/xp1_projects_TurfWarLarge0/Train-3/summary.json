@@ -1,0 +1,65 @@
+{
+  "cells": 312,
+  "team1": 6044,
+  "team2": 5931,
+  "map": "xp1_projects",
+  "mode": "TurfWarLarge0",
+  "slot": 12,
+  "phase": "Train",
+  "rep": 3,
+  "bots": 63,
+  "frames": 203,
+  "moved": 63,
+  "seconds": 300,
+  "classes": {
+    "SEDAN_LE": {
+      "checks": 11,
+      "loops": 0,
+      "stalls": 1,
+      "moving": 187,
+      "samples": 348
+    },
+    "STREET_MOTORCYCLE_CR": {
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 26,
+      "samples": 84
+    },
+    "MSP_CR": {
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 8
+    },
+    "STREET_MOTORCYCLE_LE": {
+      "checks": 8,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 165,
+      "samples": 223
+    },
+    "Infantry": {
+      "checks": 965,
+      "loops": 53,
+      "stalls": 0,
+      "moving": 8468,
+      "samples": 11146
+    },
+    "MSP_LE": {
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 0,
+      "samples": 12
+    },
+    "LOWRIDER_CR": {
+      "checks": 0,
+      "loops": 0,
+      "stalls": 0,
+      "moving": 32,
+      "samples": 154
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "level": "xp1_nights_TurfWarLarge0",
+  "decision": "Inconclusive",
+  "baseline": {
+    "passes": 3,
+    "seconds": 901,
+    "frames": 702,
+    "windows": 3655,
+    "failures": 150,
+    "rate": 0.04103967168262654,
+    "coverage": 1
+  },
+  "validation": {
+    "passes": 3,
+    "seconds": 900,
+    "frames": 594,
+    "windows": 3382,
+    "failures": 109,
+    "rate": 0.032229450029568306,
+    "coverage": 1
+  },
+  "original": "C6B2F681E10EDC6D3C21C344CDF3A809E4E59C7E3D47704869399810476B6BA9",
+  "candidate": "552D902A449DD2A3B24266B8F3B90D62BCC1C25A45C3413CBB4D55B00BAD7C48"
+}

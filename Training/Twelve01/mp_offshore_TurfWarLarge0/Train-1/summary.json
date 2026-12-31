@@ -1,0 +1,76 @@
+{
+  "map": "mp_offshore",
+  "mode": "TurfWarLarge0",
+  "slot": 7,
+  "phase": "Train",
+  "rep": 1,
+  "bots": 63,
+  "frames": 53,
+  "moved": 63,
+  "seconds": 81,
+  "classes": {
+    "Infantry": {
+      "samples": 2282,
+      "loops": 1,
+      "checks": 267,
+      "moving": 2049,
+      "stalls": 0
+    },
+    "SUV_LE": {
+      "samples": 212,
+      "loops": 0,
+      "checks": 4,
+      "moving": 148,
+      "stalls": 0
+    },
+    "SEDAN_LE": {
+      "samples": 212,
+      "loops": 0,
+      "checks": 5,
+      "moving": 112,
+      "stalls": 1
+    },
+    "MSP_LE": {
+      "samples": 12,
+      "loops": 0,
+      "checks": 0,
+      "moving": 0,
+      "stalls": 0
+    },
+    "SEDAN_CR": {
+      "samples": 211,
+      "loops": 0,
+      "checks": 7,
+      "moving": 196,
+      "stalls": 0
+    },
+    "SUV_CR": {
+      "samples": 212,
+      "loops": 0,
+      "checks": 7,
+      "moving": 192,
+      "stalls": 0
+    },
+    "COUPE_LE": {
+      "samples": 106,
+      "loops": 0,
+      "checks": 6,
+      "moving": 74,
+      "stalls": 0
+    },
+    "MSP_CR": {
+      "samples": 15,
+      "loops": 0,
+      "checks": 0,
+      "moving": 0,
+      "stalls": 0
+    },
+    "COUPE_CR": {
+      "samples": 76,
+      "loops": 0,
+      "checks": 4,
+      "moving": 64,
+      "stalls": 0
+    }
+  }
+}
